@@ -1,4 +1,4 @@
-// VERSAO: v3.20261129.2330
+// VERSAO: v3.20261130.0030
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -433,7 +433,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261129.2330",
+    scriptVersion: "v3.20261130.0030",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -8358,7 +8358,19 @@ function _parseParcela(v) {
  * Devolve { base, provisoes: [{row, data, ciclo, status, valor, carry, obs}],
  *           consumo: { "AAAA-MM-DD da segunda": total gasto } }
  */
+// [30/11, item 5: ajusteDCP] Quando o ajuste das provisoes nao gravou nada, o estado que ele acabou de ler
+// ainda vale: a primeira chamada de _lerEstadoDCP dentro do getData reaproveita essa leitura (uma copia),
+// em vez de reler FLUXO e os cartoes. Qualquer gravacao no ajuste descarta o reaproveitamento.
+var _EST_DCP_REUSO = null;
 function _lerEstadoDCP(ss) {
+  if (_MEMO && _EST_DCP_REUSO) {
+    var e = _EST_DCP_REUSO;
+    _EST_DCP_REUSO = null;
+    return e;
+  }
+  return _lerEstadoDCPRaw(ss);
+}
+function _lerEstadoDCPRaw(ss) {
   var shFluxo = ss.getSheetByName("FLUXO");
   var cfg  = readConfig(ss);
   var base = Number(cfg.DCP_VALOR_BASE) || 1250;
@@ -8679,7 +8691,9 @@ function _resumoDCPCicloAtual(ss) {
  */
 function _ajustarProvisoesDCP(ss) {
   if (_PULAR_RECARGA) return;
-  var est = _lerEstadoDCP(ss);
+  _EST_DCP_REUSO = null;
+  var est = _lerEstadoDCPRaw(ss);
+  var _reclassificou = false;
 
   // [NOVO 08/08, pedido do Marcus] Reclassifica de verdade (nao so ignora
   // no calculo) qualquer compra parcelada "orfa" -- sem a parcela 1 visivel
@@ -8703,10 +8717,11 @@ function _ajustarProvisoesDCP(ss) {
     // Releitura: a reclassificacao muda ehDCP dessas linhas, o que muda o
     // consumo (nao contam mais em nenhuma semana desde a origem) -- precisa
     // do estado fresco antes de calcular as provisoes abaixo.
-    est = _lerEstadoDCP(ss);
+    est = _lerEstadoDCPRaw(ss);
+    _reclassificou = true;
   }
 
-  if (!est.provisoes.length) return 0;
+  if (!est.provisoes.length) { if (!_reclassificou) _EST_DCP_REUSO = est; return 0; }
   var shFluxo = ss.getSheetByName("FLUXO");
   var mudadas = 0;
   est.provisoes.forEach(function(pv) {
@@ -8718,6 +8733,7 @@ function _ajustarProvisoesDCP(ss) {
     }
   });
   if (mudadas) SpreadsheetApp.flush();
+  else if (!_reclassificou) _EST_DCP_REUSO = est;
   return mudadas;
 }
 
