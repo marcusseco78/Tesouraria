@@ -7923,7 +7923,7 @@ function CardBalancoCiclo({data}){
   const pct=b.sobraFixa>0&&b.total>=0?Math.round(b.total/b.sobraFixa*100):null;
   const lista=l=>[...l].sort((x,y)=>Math.abs(y.valor)-Math.abs(x.valor)).slice(0,40);
   const linhas=[
-    {k:"sobra",t:"Sobra fixa",s:"Receitas − fixas"+(b.temDCP?" − DCP planejado":""),v:b.sobraFixa,sinal:false,
+    {k:"sobra",t:"Sobra planejada",s:"Receitas − fixas"+(b.temDCP?" − DCP planejado":""),v:b.sobraFixa,sinal:false,
       det:[["Receitas do ciclo",b.R],["Despesas fixas",b.F]].concat(b.temDCP?[["DCP planejado",-b.dcpPlan]]:[])},
     {k:"ext",t:"Extraordinárias",s:b.ext.length+" lançamento"+(b.ext.length===1?"":"s"),v:b.E,sinal:true,itens:lista(b.ext)},
     ...(b.temDCP?[{k:"dcp",t:"Despesas semanais",s:"DCP: acumulado do ciclo",v:b.V,sinal:true,det:[["Planejado até agora",b.dcpPlanIni],["Usado",-b.dcpUsado]]}]:[]),
@@ -7984,7 +7984,7 @@ function CardBalancoCiclo({data}){
       </div>}
     </div>)}
     <div style={{marginTop:8,background:C.dark,color:"#fff",borderRadius:16,padding:"14px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
-      <div style={{fontSize:11,letterSpacing:".06em",fontWeight:800,color:"#A9B6DA"}}>BALANÇO PROJETADO<div style={{fontWeight:600,letterSpacing:0,marginTop:2}}>{b.total>=0?"fecha no azul":"fecha no vermelho"}{pct!=null?" · "+pct+"% da sobra fixa":""}</div></div>
+      <div style={{fontSize:11,letterSpacing:".06em",fontWeight:800,color:"#A9B6DA"}}>BALANÇO PROJETADO<div style={{fontWeight:600,letterSpacing:0,marginTop:2}}>{b.total>=0?"fecha no azul":"fecha no vermelho"}{pct!=null?" · "+pct+"% da sobra planejada":""}</div></div>
       <div style={{fontSize:26,fontWeight:800,fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap",color:b.total<0?"#FFB4AC":"#7FE0B5"}}>{inteiro(b.total)}</div>
     </div>
     <div style={{fontSize:11,color:C.textMuted,marginTop:8,lineHeight:1.4}}>Toque numa linha para ver os lançamentos. Compras de cartão entram pela data da compra.{!escopo?" Transferências entre contas próprias ficam de fora.":(b.foraTransf?" Fora da conta: "+inteiroSS(b.foraTransf)+" em transferências entre contas (empréstimo, ressarcimento).":"")}</div>
@@ -14905,7 +14905,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261130.1205 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261130.1645 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15036,7 +15036,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261130.1205
+      // HTML v3.20261130.1645
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
