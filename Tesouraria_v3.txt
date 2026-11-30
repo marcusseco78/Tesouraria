@@ -1,4 +1,4 @@
-// VERSAO: v3.20261127.1700
+// VERSAO: v3.20261129.2330
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -433,7 +433,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261127.1700",
+    scriptVersion: "v3.20261129.2330",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -9097,6 +9097,21 @@ function reabrirSemanaDCP(ss, p) {
  * nCiclos: quantos meses a frente cobrir (padrao 12, comecando no mes atual).
  */
 function _preencherRecorrentesCartao12Ciclos(ss, nCiclos, corteISO, mantidos) {
+  // [29/11, lentidao real: salvar uma recorrencia de cartao levava ~115 s] Fora do getData nao ha memo, entao
+  // cada _cartaoIdDaAba/_faturaTravada dentro dos lacos (12 ciclos x ~80 recorrencias) relia as abas CARTOES,
+  // CONTAS e CONFIG. Le uma vez so aqui e reaproveita (mesmos resultados, so sem reler).
+  var _cartoesLocal = _lerCartoes(ss);
+  var _stripLocal = function(x) { return String(x || "").toUpperCase().replace(/[^A-Z0-9_]/g, ""); };
+  var _idCartaoLocal = function(aba) {
+    var an = _stripLocal(aba);
+    for (var ic = 0; ic < _cartoesLocal.length; ic++) { if (_stripLocal(_abaCartaoItens(_cartoesLocal[ic].id)) === an) return _cartoesLocal[ic].id; }
+    return null;
+  };
+  var _travadasLocal0 = _lerFaturasTravadas(ss);
+  var _travadaLocal = function(cartao, vencimento) {
+    var alvoT = String(vencimento || "").slice(0, 10);
+    return _travadasLocal0.some(function(ft) { return ft.cartao === cartao && String(ft.vencimento || "").slice(0, 10) === alvoT; });
+  };
   var shRec = findSheet(ss, "RECORRENCIAS");
   if (!shRec) return { ciclosVerificados: 0, itensAdicionadosPF: 0, itensAdicionadosPJ: 0 };
   var lastRec = shRec.getLastRow();
@@ -9164,14 +9179,14 @@ function _preencherRecorrentesCartao12Ciclos(ss, nCiclos, corteISO, mantidos) {
     // [CORRIGIDO 03/10, mesmo bug] exigia "S" exato.
     if (String(r[6] || "").toUpperCase() === "N") return;
     var destinoR = String(r[9] || "").toUpperCase().replace(/[^A-Z0-9_]/g, "");
-    var tipoR = _cartaoIdDaAba(ss, destinoR);
+    var tipoR = _idCartaoLocal(destinoR);
     if (!tipoR) return;
     var aliasR = String(r[11] || "").trim();
     if (!aliasR) return;
     aliasPorDescDestino[tipoR + "|" + String(r[0]).toUpperCase()] = aliasR;
   });
 
-  _lerCartoes(ss).filter(function (c) { return c.ativo; }).forEach(function (c) {
+  _cartoesLocal.filter(function (c) { return c.ativo; }).forEach(function (c) {
     var sh = findSheet(ss, _abaCartaoItens(c.id));
     if (!sh) return;
     var last = sh.getLastRow();
@@ -9258,7 +9273,7 @@ function _preencherRecorrentesCartao12Ciclos(ss, nCiclos, corteISO, mantidos) {
       if (ativo === "N") return;
 
       var destRec = String(row[9] || "").toUpperCase().replace(/[^A-Z0-9_]/g, "");
-      var tipo = _cartaoIdDaAba(ss, destRec);
+      var tipo = _idCartaoLocal(destRec);
       if (!tipo) return;
 
       // Verifica intervalo (mensal por padrao; anual/N-mensal via OBS)
@@ -9348,7 +9363,7 @@ function _preencherRecorrentesCartao12Ciclos(ss, nCiclos, corteISO, mantidos) {
       // [NOVO 20/07] Trava de fatura conciliada -- pula silenciosamente
       // (nunca deveria acontecer numa fatura travada de verdade, ja que
       // travada = fechada no passado, mas e uma rede de seguranca barata).
-      if (_faturaTravada(ss, tipo, vencStr)) return;
+      if (_travadaLocal(tipo, vencStr)) return;
       existentes[chave] = true;
 
       // [NOVO 17/07] Termos alternativos cadastrados em RECORRENCIAS (col L)
