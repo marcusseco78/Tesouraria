@@ -10855,13 +10855,13 @@ function SecaoRecorrencias({titulo,totalEquiv,resumo,pctTotal,itemExtra,modoNovo
   const corT=(cor===C.red||cor===C.purple||cor===C.accent)?C.dark:cor;
   const corL=C.textMuted;
   cor=C.accent;
-  return <div style={{marginBottom:8,borderTop:"2px solid "+C.border,paddingTop:6}}>
-    <div style={{padding:"8px 16px 4px",display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8}}>
-      <span style={{fontSize:11,fontWeight:800,color:corT,textTransform:"uppercase",letterSpacing:".1em"}}>{titulo}</span>
-      <span style={{fontSize:11,color:C.textMuted,textAlign:"right"}}>{resumo!=null?resumo:(lista.length+" itens · "+(totalEquiv!=null?fmt(totalEquiv)+"/mês":fmt(lista.reduce((s,r)=>s+r.valor,0))+"/ciclo"))}</span>
+  return <div style={{marginBottom:12}}>
+    <div style={{background:C.accentLight,borderLeft:"4px solid "+C.accent,padding:"12px 16px 6px",display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8}}>
+      <span style={{fontSize:16,fontWeight:800,color:C.dark,textTransform:"uppercase",letterSpacing:".06em"}}>{titulo}</span>
+      <span style={{fontSize:12,fontWeight:700,color:C.textSub,textAlign:"right"}}>{resumo!=null?resumo:(lista.length+" itens · "+(totalEquiv!=null?fmt(totalEquiv)+"/mês":fmt(lista.reduce((s,r)=>s+r.valor,0))+"/ciclo"))}</span>
     </div>
-    {pctTotal!=null&&<div style={{padding:"0 16px 8px",display:"flex",alignItems:"center",gap:10}}>
-      <div style={{flex:1,height:10,borderRadius:5,background:C.borderLight,overflow:"hidden"}}><div style={{width:Math.max(pctTotal,1.5)+"%",height:"100%",background:C.accent,borderRadius:5}}/></div>
+    {pctTotal!=null&&<div style={{background:C.accentLight,borderLeft:"4px solid "+C.accent,padding:"0 16px 12px",display:"flex",alignItems:"center",gap:10}}>
+      <div style={{flex:1,height:10,borderRadius:5,background:"#fff",overflow:"hidden"}}><div style={{width:Math.max(pctTotal,1.5)+"%",height:"100%",background:C.accent,borderRadius:5}}/></div>
       <span style={{fontSize:11,fontWeight:700,color:C.textSub,minWidth:78,textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{pctTotal.toFixed(0)}% do total</span>
     </div>}
     {lista.map(item=>{const isOpen=edit===item.idx;return <div key={item.idx}>
@@ -14892,7 +14892,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261127.2120 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261129.2350 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15023,7 +15023,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261127.2120
+      // HTML v3.20261129.2350
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
