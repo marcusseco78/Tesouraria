@@ -7616,6 +7616,8 @@ function calcOrcamento(data,escopo){
     const tipoTxt=String(r[7]||"").toUpperCase();
     if(tipoTxt.indexOf("TRANSF")>=0) return;
     let obsP={}; try{obsP=JSON.parse(r[8]||"{}");}catch(e){}
+    // [30/11, Marcus] Fixa com data de fim (ex.: ZELT) nao e o mes tipico: fica fora da media.
+    if(obsP.dataFim) return;
     const it={valor,destino:r[9],obs:r[8],diaVenc:r[3]};
     const semanal=_orcEhSemanal(it)&&!_orcEhCartao(it);
     const interv=Math.max(1,parseInt(obsP.intervaloSemanas)||1);
@@ -14903,7 +14905,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261130.0100 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261130.0650 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15034,7 +15036,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261130.0100
+      // HTML v3.20261130.0650
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
