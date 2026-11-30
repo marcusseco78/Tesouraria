@@ -7738,8 +7738,8 @@ function CardNotificacoes({data,onUpdate}){
       const v=Math.abs(f.valor), vexato=Math.abs(v-it.valor)<=Math.max(0.5,it.valor*0.02), vperto=Math.abs(v-it.valor)<=Math.max(1,it.valor*0.15);
       const dias=Math.abs((new Date(String(f.data).slice(0,10)+"T12:00:00")-new Date(it.data+"T12:00:00"))/864e5)||0;
       const score=(porAlias?6:0)+(nm?3:0)+(vexato?3:vperto?1:0)+(dias<=3?1:0);
-      return {row:f.row,nome,valor:v,data:String(f.data).slice(0,10),cat:String(f.categoria||""),score,dias,nm,vexato};
-    }).filter(x=>(x.nm||x.vexato)&&x.dias<=45).sort((a,b)=>b.score-a.score||a.dias-b.dias).slice(0,4);
+      return {row:f.row,nome,valor:v,data:String(f.data).slice(0,10),cat:String(f.categoria||""),score,dias,nm,vexato,vperto};
+    }).filter(x=>(x.nm||x.vexato||(x.vperto&&x.dias<=3))&&x.dias<=45).sort((a,b)=>b.score-a.score||a.dias-b.dias).slice(0,4);
   };
   const lancar=async it=>{
     const cartao=cartaoDe(it); if(!cartao){alert("Escolha o cartão.");return;}
@@ -14905,7 +14905,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261130.0650 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261130.1205 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15036,7 +15036,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261130.0650
+      // HTML v3.20261130.1205
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
