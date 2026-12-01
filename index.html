@@ -7942,8 +7942,8 @@ function CardBalancoCiclo({data}){
       const dR=_r2(o.totalR-b.R),dF=_r2(-b.F-o.totalFix),dD=b.temDCP?_r2(b.dcpPlan-o.dcpMed):0;
       const perda=_r2(mediaSobra-b.sobraFixa),gray=Math.max(perda,0),ganho=Math.max(-perda,0);
       const cD=Math.max(b.dcpExcesso,0),cE=Math.max(-b.E,0),cC=Math.max(-b.C,0),resta=Math.max(b.total,0),cK=Math.min(Math.max(b.G,0),resta),naConta=_r2(resta-cK);
-      const dom=(gray+cD+cE+cC+resta)||1,p=v=>(v/dom*100)+"%",passou=(gray+cD+cE+cC)>mediaSobra;
-      const cor={g:"repeating-linear-gradient(135deg,#4B5563 0 3px,#D5D8DF 3px 6px)",d:"#8E1F17",e:C.red,c:"#7C8DBF",k:"#2A9D8F",s:C.borderLight};
+      const dom=(gray+cD+cE+cC+resta)||1,MAXB=Math.max(dom,mediaSobra),pB=v=>(v/MAXB*100)+"%";
+      const cor={g:"repeating-linear-gradient(135deg,#8A8F98 0 3px,#E4E6EA 3px 6px)",d:"#D9776D",e:"#E3948B",c:"#B7A6C9",k:"#6B7FB8",s:"#B8C4E0"};
       const causas=[
         [dR>0?"Receitas menores que o normal":"Receitas maiores que o normal",-dR],
         [dF>0?"Despesas fixas maiores":"Despesas fixas menores",-dF],
@@ -7957,10 +7957,17 @@ function CardBalancoCiclo({data}){
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,flexWrap:"wrap"}}>
           <div style={{fontSize:11,fontWeight:800,color:C.textMuted,letterSpacing:".06em"}}>CAPACIDADE DE POUPANÇA</div>
           <div style={{fontSize:11,fontWeight:700,color:C.textMuted}}>média {inteiroSS(mediaSobra)} por mês</div></div>
-        <div style={{position:"relative",height:18,margin:"8px 0 8px"}}>
-          <div style={{position:"absolute",inset:0,borderRadius:99,overflow:"hidden",background:C.borderLight,display:"flex"}}>
-            <div style={{width:p(gray),background:cor.g}}/><div style={{width:p(cD),background:cor.d}}/><div style={{width:p(cE),background:cor.e}}/><div style={{width:p(cC),background:cor.c}}/><div style={{width:p(cK),background:cor.k}}/><div style={{width:p(naConta),background:cor.s}}/></div>
-          {passou&&<div style={{position:"absolute",top:-3,bottom:-3,left:p(mediaSobra),width:2,marginLeft:-1,background:C.dark,borderRadius:2}}/>}
+        <div style={{display:"flex",alignItems:"flex-start",gap:6,margin:"10px 0 8px"}}>
+          <div style={{width:38,flex:"0 0 auto",fontSize:11,fontWeight:700,color:C.textMuted,lineHeight:"22px"}}>Média<br/>Ciclo</div>
+          <div style={{flex:1,minWidth:0,position:"relative"}}>
+            <div style={{height:22,width:pB(mediaSobra),background:C.dark}}/>
+            <div style={{height:22,display:"flex",width:"100%"}}>
+              <div style={{width:pB(naConta),background:cor.s}}/><div style={{width:pB(cK),background:cor.k}}/><div style={{width:pB(cE),background:cor.e}}/><div style={{width:pB(cD),background:cor.d}}/><div style={{width:pB(cC),background:cor.c}}/><div style={{width:pB(gray),background:cor.g}}/></div>
+            <div style={{position:"absolute",top:-4,height:52,left:pB(mediaSobra),borderLeft:"2px dashed "+C.textMuted}}/>
+            {resta>0&&<div style={{width:pB(resta),marginTop:4}}>
+              <div style={{height:6,borderLeft:"1.5px solid #26325A",borderRight:"1.5px solid #26325A",borderBottom:"1.5px solid #26325A"}}/>
+              <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:"#26325A",marginTop:2}}>Poupança {inteiroSS(resta)}</div></div>}
+          </div>
         </div>
         <Item c="transparent" t="Sobra mensal média" v={inteiroSS(mediaSobra)}/>
         {gray>0&&<Item c={cor.g} t="Diferença sobra média / planejada" v={inteiro(-gray)} onClick={causas.length?()=>setAberta(aberta==="perda"?"":"perda"):null}>
@@ -14910,7 +14917,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261130.2250 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261201.0050 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15041,7 +15048,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261130.2250
+      // HTML v3.20261201.0050
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
