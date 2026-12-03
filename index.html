@@ -7971,10 +7971,10 @@ function CardBalancoCiclo({data}){
             <div style={{position:"relative"}}>
               <div style={{height:22,width:pB(mediaSobra),background:C.dark}}/>
               <div style={{position:"absolute",top:0,left:pB(mediaSobra),marginLeft:5,fontSize:11,fontWeight:700,lineHeight:"22px",whiteSpace:"nowrap",color:C.text}}>{inteiroSS(mediaSobra)}</div>
-              <div style={{height:22,display:"flex",width:"100%"}}>
+              <div style={{height:22,display:"flex",width:"100%",marginTop:3}}>
                 <div style={{width:pB(gray),background:cor.g}}/><div style={{width:pB(b.X),background:cor.x}}/><div style={{width:pB(Dabs),background:cor.v}}/><div style={{width:pB(cD),background:cor.d}}/><div style={{width:pB(cE),background:cor.e}}/><div style={{width:pB(cC),background:cor.c}}/><div style={{width:pB(contaP),background:cor.s}}/><div style={{width:pB(cK),background:cor.k}}/><div style={{width:pB(eco),background:cor.eco}}/></div>
-              <div style={{position:"absolute",top:22,left:pB(dom),marginLeft:5,fontSize:11,fontWeight:700,lineHeight:"22px",whiteSpace:"nowrap",color:C.text}}>{inteiroSS(dom)}</div>
-              <div style={{position:"absolute",top:-4,height:52,left:pB(mediaSobra),borderLeft:"2px dashed "+C.textMuted}}/>
+              <div style={{position:"absolute",top:25,left:pB(dom),marginLeft:5,fontSize:11,fontWeight:700,lineHeight:"22px",whiteSpace:"nowrap",color:C.text}}>{inteiroSS(dom)}</div>
+              <div style={{position:"absolute",top:-4,height:55,left:pB(mediaSobra),borderLeft:"2px dashed "+C.textMuted}}/>
               {eco>0&&<div style={{position:"absolute",top:-22,left:pB(dom),transform:"translateX(-100%)",fontSize:11,fontWeight:700,color:"#2F6B47",whiteSpace:"nowrap"}}>economia extra +{inteiroSS(eco)}</div>}
             </div>
             <div style={{display:"flex",marginTop:4,width:pB(dom)}}>
@@ -14938,7 +14938,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261202.2300 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261203.0000 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15069,7 +15069,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261202.2300
+      // HTML v3.20261203.0000
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
