@@ -7950,7 +7950,8 @@ function CardBalancoCiclo({data}){
       const perda=_r2(mediaSobra-b.sobraFixa),resid=_r2(perda-Dabs-b.X),gray=Math.max(resid,0),ganho=Math.max(-resid,0);
       const cD=Math.max(b.dcpExcesso,0),cE=Math.max(-b.E,0),cC=Math.max(-b.C,0),resta=Math.max(b.total,0),cK=Math.min(Math.max(b.G,0),resta),naConta=_r2(resta-cK),eco=Math.min(Math.max(b.V,0),naConta),contaP=_r2(naConta-eco);
       const dom=(gray+b.X+Dabs+cD+cE+cC+resta)||1,MAXB=Math.max(dom,mediaSobra),pB=v=>(v/MAXB*100)+"%";
-      const cor={g:"repeating-linear-gradient(135deg,#8A8F98 0 3px,#E4E6EA 3px 6px)",d:"#D9776D",e:"#E3948B",c:"#B7A6C9",k:"#6B7FB8",s:"#B8C4E0",eco:"#A9D4B8",x:"#EFB88F",v:"#E3C27A"};
+      const hat=h=>"repeating-linear-gradient(135deg,"+h+" 0 3px,#FFFFFF 3px 6px)";
+      const cor={g:hat("#8A8F98"),d:hat("#D9776D"),e:hat("#E3948B"),c:hat("#B7A6C9"),k:"#6B7FB8",s:"#B8C4E0",eco:"#A9D4B8",x:hat("#E0A06E"),v:hat("#D9B25A")};
       const causas=[
         [dR>0?"Receitas menores que o normal":"Receitas maiores que o normal",-dR],
         [dF>0?"Despesas fixas maiores":"Despesas fixas menores",-dF],
@@ -7964,16 +7965,26 @@ function CardBalancoCiclo({data}){
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,flexWrap:"wrap"}}>
           <div style={{fontSize:11,fontWeight:800,color:C.textMuted,letterSpacing:".06em"}}>CAPACIDADE DE POUPANÇA</div>
           <div style={{fontSize:11,fontWeight:700,color:C.textMuted}}>média {inteiroSS(mediaSobra)} por mês</div></div>
-        <div style={{display:"flex",alignItems:"flex-start",gap:6,margin:"10px 0 8px"}}>
+        <div style={{display:"flex",alignItems:"flex-start",gap:6,margin:(eco>0?"26px":"10px")+" 0 8px"}}>
           <div style={{width:38,flex:"0 0 auto",fontSize:11,fontWeight:700,color:C.textMuted,lineHeight:"22px"}}>Média<br/>Ciclo</div>
-          <div style={{flex:1,minWidth:0,position:"relative"}}>
-            <div style={{height:22,width:pB(mediaSobra),background:C.dark}}/>
-            <div style={{height:22,display:"flex",width:"100%"}}>
-              <div style={{width:pB(gray),background:cor.g}}/><div style={{width:pB(b.X),background:cor.x}}/><div style={{width:pB(Dabs),background:cor.v}}/><div style={{width:pB(cD),background:cor.d}}/><div style={{width:pB(cE),background:cor.e}}/><div style={{width:pB(cC),background:cor.c}}/><div style={{width:pB(contaP),background:cor.s}}/><div style={{width:pB(cK),background:cor.k}}/><div style={{width:pB(eco),background:cor.eco}}/></div>
-            <div style={{position:"absolute",top:-4,height:52,left:pB(mediaSobra),borderLeft:"2px dashed "+C.textMuted}}/>
-            {resta>0&&<div style={{width:pB(resta),marginTop:4,marginLeft:"auto",marginRight:pB(Math.max(MAXB-dom,0))}}>
-              <div style={{height:6,borderLeft:"1.5px solid #26325A",borderRight:"1.5px solid #26325A",borderBottom:"1.5px solid #26325A"}}/>
-              <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:"#26325A",marginTop:2}}>Poupança {inteiroSS(resta)}</div></div>}
+          <div style={{flex:1,minWidth:0,paddingRight:72}}>
+            <div style={{position:"relative"}}>
+              <div style={{height:22,width:pB(mediaSobra),background:C.dark}}/>
+              <div style={{position:"absolute",top:0,left:pB(mediaSobra),marginLeft:5,fontSize:11,fontWeight:700,lineHeight:"22px",whiteSpace:"nowrap",color:C.text}}>{inteiroSS(mediaSobra)}</div>
+              <div style={{height:22,display:"flex",width:"100%"}}>
+                <div style={{width:pB(gray),background:cor.g}}/><div style={{width:pB(b.X),background:cor.x}}/><div style={{width:pB(Dabs),background:cor.v}}/><div style={{width:pB(cD),background:cor.d}}/><div style={{width:pB(cE),background:cor.e}}/><div style={{width:pB(cC),background:cor.c}}/><div style={{width:pB(contaP),background:cor.s}}/><div style={{width:pB(cK),background:cor.k}}/><div style={{width:pB(eco),background:cor.eco}}/></div>
+              <div style={{position:"absolute",top:22,left:pB(dom),marginLeft:5,fontSize:11,fontWeight:700,lineHeight:"22px",whiteSpace:"nowrap",color:C.text}}>{inteiroSS(dom)}</div>
+              <div style={{position:"absolute",top:-4,height:52,left:pB(mediaSobra),borderLeft:"2px dashed "+C.textMuted}}/>
+              {eco>0&&<div style={{position:"absolute",top:-22,left:pB(dom),transform:"translateX(-100%)",fontSize:11,fontWeight:700,color:"#2F6B47",whiteSpace:"nowrap"}}>economia extra +{inteiroSS(eco)}</div>}
+            </div>
+            <div style={{display:"flex",marginTop:4,width:pB(dom)}}>
+              {dom-resta>0&&<div style={{width:pB(dom-resta)}}>
+                <div style={{height:6,borderLeft:"1.5px solid "+C.textMuted,borderRight:"1.5px solid "+C.textMuted,borderBottom:"1.5px solid "+C.textMuted}}/>
+                {(dom-resta)/MAXB>0.2&&<div style={{textAlign:"center",fontSize:11,fontWeight:700,color:C.textSub,marginTop:2}}>Não poupado {inteiroSS(dom-resta)}</div>}</div>}
+              {resta>0&&<div style={{width:pB(resta)}}>
+                <div style={{height:6,borderLeft:"1.5px solid #26325A",borderRight:"1.5px solid #26325A",borderBottom:"1.5px solid #26325A"}}/>
+                <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:"#26325A",marginTop:2}}>Poupança {inteiroSS(resta)}</div></div>}
+            </div>
           </div>
         </div>
         <Item c="transparent" t="Sobra mensal média" v={inteiroSS(mediaSobra)}/>
@@ -14927,7 +14938,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261201.1500 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261202.2300 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15058,7 +15069,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261201.1500
+      // HTML v3.20261202.2300
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
