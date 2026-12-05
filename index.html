@@ -7965,28 +7965,27 @@ function CardBalancoCiclo({data}){
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,flexWrap:"wrap"}}>
           <div style={{fontSize:11,fontWeight:800,color:C.textMuted,letterSpacing:".06em"}}>CAPACIDADE DE POUPANÇA</div>
           <div style={{fontSize:11,fontWeight:700,color:C.textMuted}}>média {inteiroSS(mediaSobra)} por mês</div></div>
-        <div style={{display:"flex",alignItems:"flex-start",gap:6,margin:(eco>0?"26px":"10px")+" 0 8px"}}>
-          <div style={{width:38,flex:"0 0 auto",fontSize:11,fontWeight:700,color:C.textMuted,lineHeight:"22px"}}>Média<br/>Ciclo</div>
-          <div style={{flex:1,minWidth:0,paddingRight:72}}>
+        {(()=>{
+          const alem=Math.max(dom-mediaSobra,0),ecoAlem=Math.min(eco,alem),xe=dom-(ecoAlem||eco)/2,npW=dom-resta;
+          const Br=({w,cor:cc,t,sub,mt})=><div style={{width:pB(w),marginTop:mt||0}}>
+            <div style={{height:6,borderLeft:"1.5px solid "+cc,borderRight:"1.5px solid "+cc,borderBottom:"1.5px solid "+cc}}/>
+            <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:cc,marginTop:2,lineHeight:1.25}}>{t}</div>
+            {sub&&<div style={{textAlign:"center",fontSize:11,color:cc,lineHeight:1.2}}>{sub}</div>}</div>;
+          return <div style={{margin:(eco>0?"36px":"12px")+" 0 8px"}}>
             <div style={{position:"relative"}}>
-              <div style={{height:22,width:pB(mediaSobra),background:C.dark}}/>
-              <div style={{position:"absolute",top:0,left:pB(mediaSobra),marginLeft:5,fontSize:11,fontWeight:700,lineHeight:"22px",whiteSpace:"nowrap",color:C.text}}>{inteiroSS(mediaSobra)}</div>
-              <div style={{height:22,display:"flex",width:"100%",marginTop:3}}>
+              <div style={{height:24,width:pB(mediaSobra),background:C.dark,color:"#fff",fontSize:12,fontWeight:700,lineHeight:"24px",paddingLeft:8,whiteSpace:"nowrap",boxSizing:"border-box",overflow:"hidden"}}>Média  {inteiroSS(mediaSobra)}</div>
+              <div style={{height:24,display:"flex",width:"100%",marginTop:3}}>
                 <div style={{width:pB(gray),background:cor.g}}/><div style={{width:pB(b.X),background:cor.x}}/><div style={{width:pB(Dabs),background:cor.v}}/><div style={{width:pB(cD),background:cor.d}}/><div style={{width:pB(cE),background:cor.e}}/><div style={{width:pB(cC),background:cor.c}}/><div style={{width:pB(contaP),background:cor.s}}/><div style={{width:pB(cK),background:cor.k}}/><div style={{width:pB(eco),background:cor.eco}}/></div>
-              <div style={{position:"absolute",top:25,left:pB(dom),marginLeft:5,fontSize:11,fontWeight:700,lineHeight:"22px",whiteSpace:"nowrap",color:C.text}}>{inteiroSS(dom)}</div>
-              <div style={{position:"absolute",top:-4,height:55,left:pB(mediaSobra),borderLeft:"2px dashed "+C.textMuted}}/>
-              {eco>0&&<div style={{position:"absolute",top:-22,left:pB(dom),transform:"translateX(-100%)",fontSize:11,fontWeight:700,color:"#2F6B47",whiteSpace:"nowrap"}}>economia extra +{inteiroSS(eco)}</div>}
+              <div style={{position:"absolute",top:-6,height:61,left:pB(mediaSobra),borderLeft:"2px dashed "+C.textMuted}}/>
+              {eco>0&&<div style={{position:"absolute",top:-26,height:53,left:pB(xe),borderLeft:alem>0?"1.5px solid #2F6B47":"none"}}>{alem>0&&<span style={{position:"absolute",bottom:-3,left:-5,fontSize:8,color:"#2F6B47",lineHeight:1}}>▼</span>}</div>}
+              {eco>0&&<div style={{position:"absolute",top:-26,right:(100-xe/MAXB*100)+"%",marginRight:alem>0?4:0,fontSize:11,fontWeight:700,color:"#2F6B47",whiteSpace:"nowrap",lineHeight:"14px"}}>economia extra +{inteiroSS(eco)}</div>}
             </div>
-            <div style={{display:"flex",marginTop:4,width:pB(dom)}}>
-              {dom-resta>0&&<div style={{width:pB(dom-resta)}}>
-                <div style={{height:6,borderLeft:"1.5px solid "+C.textMuted,borderRight:"1.5px solid "+C.textMuted,borderBottom:"1.5px solid "+C.textMuted}}/>
-                {(dom-resta)/MAXB>0.2&&<div style={{textAlign:"center",fontSize:11,fontWeight:700,color:C.textSub,marginTop:2}}>Não poupado {inteiroSS(dom-resta)}</div>}</div>}
-              {resta>0&&<div style={{width:pB(resta)}}>
-                <div style={{height:6,borderLeft:"1.5px solid #26325A",borderRight:"1.5px solid #26325A",borderBottom:"1.5px solid #26325A"}}/>
-                <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:"#26325A",marginTop:2}}>Poupança {inteiroSS(resta)}</div></div>}
+            <div style={{display:"flex",marginTop:6,width:"100%"}}>
+              {npW>0&&((npW/MAXB>0.2)?<Br w={npW} cor={C.textSub} t="Não poupado" sub={inteiroSS(npW)}/>:<div style={{width:pB(npW)}}/>)}
+              {resta>0&&<Br w={resta} cor="#26325A" t={"Poupança "+inteiroSS(resta)}/>}
             </div>
-          </div>
-        </div>
+            <Br w={dom} cor={C.textMuted} t={"Ciclo "+inteiroSS(dom)} mt={6}/>
+          </div>;})()}
         <Item c="transparent" t="Sobra mensal média" v={inteiroSS(mediaSobra)}/>
         {gray>0&&<Item c={cor.g} t="Diferença sobra média / planejada" v={inteiro(-gray)} onClick={causas.length?()=>setAberta(aberta==="perda"?"":"perda"):null}>
           {aberta==="perda"&&<div style={{background:C.bg,borderRadius:12,padding:"6px 12px",marginBottom:6,fontSize:12}}>
@@ -14938,7 +14937,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261203.0000 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261205.2040 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15069,7 +15068,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261203.0000
+      // HTML v3.20261205.2040
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
