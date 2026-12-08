@@ -1,4 +1,4 @@
-// VERSAO: v3.20261130.0030
+// VERSAO: v3.20261208.1410
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -433,7 +433,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261130.0030",
+    scriptVersion: "v3.20261208.1410",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -5410,7 +5410,47 @@ function editarCartaoItem(ss, p) {
     val = String(p.valor || "").toUpperCase();
   }
 
+  // [NOVO 08/12, pedido do Marcus] Mudar a DATA da compra de um item avulso
+  // (sem parcelas, ainda PENDENTE) tambem muda a FATURA: o vencimento passa
+  // a ser o da data nova (mesma regra de lancarCartao). Parceladas nao mexem
+  // (as datas das parcelas 2+ tem regra propria). Se for DCP e a semana da
+  // data antiga ja foi fechada, o gasto FICA nessa semana (obs.dataDCP) --
+  // a data corrigida vale so para a fatura.
+  var _novoVenc = null, _dataDcpFixa = null;
+  if (campo === "DATA_COMPRA") {
+    var statusDt = String(sh.getRange(row, COL_CARTAO.STATUS).getValue() || "").toUpperCase();
+    var parcDt = _parseParcela(sh.getRange(row, COL_CARTAO.PARCELA).getValue());
+    if (statusDt === "PENDENTE" && (!parcDt || parcDt.tot <= 1)) {
+      _novoVenc = calcVencimentos(ss, val, 1, tipo)[0];
+      var novoVencStr = fmtDateSimple(_novoVenc);
+      if (_faturaTravada(ss, tipo, novoVencStr)) {
+        throw new Error("A fatura de vencimento " + novoVencStr + " esta travada (conciliada por completo). Destrave em Cartoes antes de mover este item para ela.");
+      }
+      var rowDcp = sh.getRange(row, COL_CARTAO.DCP).getValue();
+      var catDcp = sh.getRange(row, COL_CARTAO.CATEGORIA).getValue();
+      var ehDcpDt = String(rowDcp || "").toUpperCase() === "S" || String(catDcp || "").toUpperCase() === "DCP";
+      if (ehDcpDt) {
+        var dtAntiga = sh.getRange(row, COL_CARTAO.DATA_COMPRA).getValue();
+        var antigaStr = dtAntiga instanceof Date ? fmtDateSimple(dtAntiga) : String(dtAntiga).slice(0, 10);
+        var obsDcp = {};
+        try { obsDcp = JSON.parse(String(sh.getRange(row, COL_CARTAO.OBS).getValue() || "{}")); } catch (e) {}
+        var efetiva = obsDcp.dataDCP || antigaStr;
+        var segAntiga = _segundaDCP(efetiva);
+        var estDcp = _lerEstadoDCPRaw(ss);
+        var fechada = estDcp.provisoes.some(function(pv) { return pv.data === segAntiga && pv.status !== "PROGRAMADO"; });
+        if (fechada && _segundaDCP(fmtDateSimple(val)) !== segAntiga) _dataDcpFixa = efetiva;
+      }
+    }
+  }
+
   sh.getRange(row, col).setValue(val);
+  if (_novoVenc) sh.getRange(row, COL_CARTAO.VENCIMENTO).setValue(_novoVenc);
+  if (_dataDcpFixa) {
+    var obsFix = {};
+    try { obsFix = JSON.parse(String(sh.getRange(row, COL_CARTAO.OBS).getValue() || "{}")); } catch (e) {}
+    obsFix.dataDCP = _dataDcpFixa;
+    sh.getRange(row, COL_CARTAO.OBS).setValue(JSON.stringify(obsFix));
+  }
   // [NOVO 06/08, ideia do Marcus] Selo maximo passa a significar "veio do
   // banco E ja foi classificado com seguranca" (nao mais "veio de qual
   // arquivo/fatura"). Sempre que a CATEGORIA de um item e definida de
@@ -8446,13 +8486,18 @@ function _lerEstadoDCPRaw(ss) {
     if (lastC < 4) return;
 
     var porCompraDCP = {}; // chave: desc+totParc+valor(arredondado) -> {total, dataMin, rows:[]}
-    sh.getRange(4, 1, lastC - 3, 8).getValues().forEach(function(r, i) {
+    sh.getRange(4, 1, lastC - 3, 9).getValues().forEach(function(r, i) {
       if (!r[0]) return;
       var rowNum = 4 + i;
       var ehDCP = String(r[6] || "").toUpperCase() === "S" ||
                   String(r[5] || "").toUpperCase() === "DCP";
       if (!ehDCP) return;
       var dStr = r[0] instanceof Date ? fmtDateSimple(r[0]) : String(r[0]).slice(0, 10);
+      // [NOVO 08/12] Data corrigida depois do fechamento da semana: o gasto
+      // continua na semana original (obs.dataDCP, so em compra sem parcelas).
+      if (r[8] && String(r[8]).indexOf("dataDCP") >= 0) {
+        try { var oDcp = JSON.parse(String(r[8])); if (oDcp.dataDCP) dStr = String(oDcp.dataDCP).slice(0, 10); } catch (e) {}
+      }
       var valor = Number(r[2]) || 0;
       var parc = _parseParcela(r[3]);
 

@@ -6208,7 +6208,7 @@ function PreviaAppExtrato({n,previa,numero,envelopes,contas,cartoes,data,despesa
 // toca pra selecionar/parear com um OFX solto (mesmo mecanismo do lado
 // banco). Edicao de apelido/categoria desses itens continua pelo caminho
 // normal (⋮) -- fora de escopo aqui, que resolve so o pareamento.
-function LinhaAppIsoladaCartao({aguardando,numero,selecionado,onClickParear,onExcluir,futuro,pareavel,jaCobrado,onJaCobrado}){
+function LinhaAppIsoladaCartao({aguardando,numero,selecionado,onClickParear,onExcluir,futuro,pareavel,jaCobrado,onJaCobrado,cartao,onUpdate,dataItem,apelido}){
   const cor=numero?PALETA_PARES[(numero-1)%PALETA_PARES.length]:null;
   // [NOVO 15/10, pedido do Marcus] Previsto (cinza) -> "Já foi cobrado":
   // painel pequeno com data real + valor; vira lançamento comum, pintado de
@@ -6218,6 +6218,13 @@ function LinhaAppIsoladaCartao({aguardando,numero,selecionado,onClickParear,onEx
   const [cValor,setCValor]=useState(formatarValorInicial(Math.abs(Number(aguardando.valor)||0)));
   const [cLoad,setCLoad]=useState(false);
   const amarelo=!!jaCobrado&&!futuro&&!numero&&!selecionado;
+  // [NOVO 08/12, pedido do Marcus] Item solto (sem par) editável aqui mesmo:
+  // nome e data. A data nova também move o item para a fatura certa (o
+  // servidor recalcula o vencimento). DCP de semana já fechada fica na semana.
+  const [abrirEd,setAbrirEd]=useState(false);
+  const [edNome,setEdNome]=useState(String(aguardando.desc||""));
+  const [edData,setEdData]=useState(String(dataItem||"").slice(0,10));
+  const [edLoad,setEdLoad]=useState(false);
   // [NOVO 05/09, mesma ideia do lado OFX] Toque só no texto expande.
   const [expandido,setExpandido]=useState(false);
   // [NOVO 07/09, pedido do Marcus] "futuro" = assinatura/recorrência já
@@ -6262,6 +6269,45 @@ function LinhaAppIsoladaCartao({aguardando,numero,selecionado,onClickParear,onEx
       fontWeight:800,cursor:"pointer",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",
     }}>🗑</button>}
   </div>
+  {!futuro&&cartao&&onUpdate&&<div style={{width:"90%",marginLeft:"auto",boxSizing:"border-box",marginTop:3,marginBottom:2}}>
+    {!abrirEd
+      ?<button onClick={()=>setAbrirEd(true)} style={{display:"block",marginLeft:"auto",background:"none",border:"none",color:C.accent,fontSize:11,fontWeight:700,cursor:"pointer",padding:"4px 2px",fontFamily:"inherit"}}>
+        ✎ Editar nome ou data
+      </button>
+      :<div style={{background:C.surface,border:"1px solid "+C.border,borderRadius:8,padding:10}}>
+        <div style={{fontSize:11,color:C.textSub,marginBottom:6,lineHeight:1.4}}>Mudar a data move o item para a fatura dessa data. Gasto de DCP em semana já fechada continua nessa semana.</div>
+        <input value={edNome} onChange={e=>setEdNome(e.target.value)}
+          style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:7,border:"1px solid "+C.border,fontSize:16,fontFamily:"inherit",marginBottom:6}}/>
+        <input type="date" value={edData} onChange={e=>setEdData(e.target.value)}
+          style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:7,border:"1px solid "+C.border,fontSize:16,fontFamily:"inherit",marginBottom:8}}/>
+        <div style={{display:"flex",gap:6}}>
+          <button onClick={()=>setAbrirEd(false)} disabled={edLoad}
+            style={{flex:1,padding:"11px",borderRadius:8,background:"transparent",border:"1px solid "+C.border,color:C.textSub,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
+          <button disabled={edLoad||!edNome.trim()||!edData} onClick={async()=>{
+              setEdLoad(true);
+              try{
+                const aba="CARTAO_"+cartao;
+                const row=aguardando.row;
+                let res=null;
+                const nomeNovo=edNome.trim().toUpperCase();
+                if(nomeNovo!==String(aguardando.desc||"").trim().toUpperCase()){
+                  res=await api({action:"editar",aba,row,campo:"DESCRICAO",valor:nomeNovo});
+                  if(apelido) res=await api({action:"editarApelidoItem",aba,row,apelido:nomeNovo});
+                }
+                if(edData!==String(dataItem||"").slice(0,10)){
+                  res=await api({action:"editar",aba,row,campo:"DATA_COMPRA",valor:edData});
+                }
+                onUpdate(res||await api({action:"getData"}));
+                setAbrirEd(false);
+              }catch(e){alert(e.message);}
+              finally{setEdLoad(false);}
+            }}
+            style={{flex:2,padding:"11px",borderRadius:8,background:C.accent,border:"none",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+            {edLoad?"Salvando…":"Salvar"}
+          </button>
+        </div>
+      </div>}
+  </div>}
   {futuro&&onJaCobrado&&<div style={{width:"90%",marginLeft:"auto",boxSizing:"border-box",marginTop:3,marginBottom:2}}>
     {!abrirCobrado
       ?<button onClick={()=>setAbrirCobrado(true)} style={{display:"block",marginLeft:"auto",background:"none",border:"none",color:C.yellow,fontSize:11,fontWeight:700,cursor:"pointer",padding:"4px 2px",fontFamily:"inherit"}}>
@@ -13427,8 +13473,8 @@ function Cartoes({data,onUpdate,destaque,onIrPara,fila}){
       }
       if(eData&&eData!==String(origValor.data||"").slice(0,10)){
         // Corrige a DATA_COMPRA -- ex: uma assinatura prevista pro dia 14 mas
-        // que debitou de fato no dia 11. So muda a data da COMPRA em si, nao
-        // o vencimento da fatura (que continua fixo, dia 07 do mes seguinte).
+        // que debitou de fato no dia 11. [08/12] Em item avulso PENDENTE o
+        // servidor tambem move o vencimento para a fatura da data nova.
         res=await api({action:"editar",aba:abaCartao,row:editRow,campo:"DATA_COMPRA",valor:eData});
       }
       if(eCategoria!==String(origValor.categoria||"")){
@@ -14395,6 +14441,7 @@ function Cartoes({data,onUpdate,destaque,onIrPara,fila}){
                 onClickParear={()=>tocarPareamento(idApp,"app")}
                 onExcluir={()=>excluirAguardandoCartao({row:linhaR,desc:apelidoAtual||r[1],valor:r[2]})}
                 cartao={cartao} onUpdate={onUpdate} data={data}
+                dataItem={r[0]} apelido={apelidoAtual}
               />
             </React.Fragment>;
           }
@@ -14937,7 +14984,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261205.2040 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261208.1410 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15068,7 +15115,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261205.2040
+      // HTML v3.20261208.1410
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
