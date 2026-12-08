@@ -6789,7 +6789,7 @@ function ConciliarExtratoTab({data,onUpdate,contaInicial,arquivoInicial,chaveFil
     }
     mesclandoRef.current=true;
     setMesclando(true);
-    const itensUsados=[]; const rowsAppUsados=[]; const itensLote=[]; const regrasParaAprender=[];
+    const itensUsados=[]; const rowsAppUsados=[]; const itensLote=[]; const regrasParaAprender=[]; const aliasParaGravar=[];
     let deltaSaldoApp=0; // [NOVO 08/10] soma do que virou lançamento EXECUTADO NOVO na conta (pro aviso de saldo)
     try{
       for(const num of Object.keys(paresPorNumero)){
@@ -6831,7 +6831,8 @@ function ConciliarExtratoTab({data,onUpdate,contaInicial,arquivoInicial,chaveFil
             }else{
               const fx=despesasFixas.find(f=>f.desc.toUpperCase()===nomeAlvo);
               const aliasCombinado=fx&&fx.alias?(fx.alias+";"+n.descricao):n.descricao;
-              onUpdate(await api({action:"editarRecorrencia",descricao:previa.despesaFixaVinculo,campo:"ALIAS_CSV",valor:aliasCombinado,resumo:"",forcarAlias:true}));
+              // [08/12] Alias gravado DEPOIS do lote (o gerador nao pode criar a ocorrencia do mes antes da real).
+              aliasParaGravar.push({descricao:previa.despesaFixaVinculo,valor:aliasCombinado});
               itensLote.push({data:n.data,descricao:previa.despesaFixaVinculo,valor:Number(n.valor),tipo:"DESPESA FIXA",
                 categoria:"DESPESA FIXA",forma:contaExtrato||"CONTA",status:"EXECUTADO",
                 obs:n.identificador?JSON.stringify({extratoId:n.identificador}):""});
@@ -6887,6 +6888,9 @@ function ConciliarExtratoTab({data,onUpdate,contaInicial,arquivoInicial,chaveFil
         itensUsados.push(n);
       }
       if(itensLote.length) onUpdate(await api({action:"lancarLote",itens:itensLote}));
+      for(const a of aliasParaGravar){
+        onUpdate(await api({action:"editarRecorrencia",descricao:a.descricao,campo:"ALIAS_CSV",valor:a.valor,resumo:"",forcarAlias:true}));
+      }
       itensLote.forEach(it=>{ if(it.status==="EXECUTADO") deltaSaldoApp+=Number(it.valor); });
       for(const regra of regrasParaAprender){
         onUpdate(await api({action:"vincularCategoriaRegra",descricao:regra.descricao,categoria:regra.categoria,apelido:regra.apelido}));
@@ -13320,12 +13324,16 @@ function Cartoes({data,onUpdate,destaque,onIrPara,fila}){
               const nomeAlvo=previa.despesaFixaVinculo.toUpperCase();
               const fx=despesasFixasCartao.find(f=>f.desc.toUpperCase()===nomeAlvo);
               const aliasCombinado=fx&&fx.alias?(fx.alias+";"+item.title):item.title;
-              await (apiL({action:"editarRecorrencia",descricao:previa.despesaFixaVinculo,campo:"ALIAS_CSV",valor:aliasCombinado,resumo:"",forcarAlias:true}));
+              // [08/12, bug real: duplicava quase sempre] ORDEM TROCADA (mesma correcao de 22/10 que so
+              // tinha pego o ramo "criar recorrencia nova"): lanca a compra real ANTES de gravar o alias --
+              // gravar o alias dispara o gerador, que criava a ocorrencia PENDENTE do mes e a compra real
+              // virava uma segunda linha.
               await apiL({action:"lancarCartao",cartao,data_compra:item.date,
                 parcelas:parcelaTotalNum,parcelaAtual:parcelaAtualNum,
                 descricao:previa.despesaFixaVinculo,valor:(-1)*Math.abs(item.amount),categoria:"DESPESA FIXA",
                 dcp:"N",apelido:previa.despesaFixaVinculo,origemCSV:true,
                 fitid:item.fitid||"",valorBanco:item.amount,tituloBanco:item.title,parcelaBanco:item.parcela});
+              await (apiL({action:"editarRecorrencia",descricao:previa.despesaFixaVinculo,campo:"ALIAS_CSV",valor:aliasCombinado,resumo:"",forcarAlias:true}));
                           }
           }else if(previa.criarNova){
             // [NOVO 06/09] Cria a recorrência nova (destino direto neste
@@ -14984,7 +14992,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261208.1410 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261208.2000 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15115,7 +15123,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261208.1410
+      // HTML v3.20261208.2000
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
