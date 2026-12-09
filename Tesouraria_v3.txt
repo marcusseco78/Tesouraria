@@ -1,4 +1,4 @@
-// VERSAO: v3.20261208.2200
+// VERSAO: v3.20261208.2330
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -433,7 +433,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261208.2200",
+    scriptVersion: "v3.20261208.2330",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -14003,16 +14003,20 @@ function classificarNotificacaoConta(ss, p) {
   if (String(r[10]) !== "PENDENTE") return { ...getData(ss), jaTratada: true };
   var re = _parseNotificacao(String(r[2]), String(r[3]));
   var tipo = re.tipo === "DEBITO" ? "DEBITO" : String(r[4]);
-  if (tipo !== "DEBITO" && tipo !== "BOLETO") throw new Error("so debito ou boleto pago podem ser lancados na conta");
+  // [NOVO 08/12, pedido do Marcus] Transferencia RECEBIDA tambem pode virar lancamento (entrada):
+  // "Extra" (venda avulsa etc.) ou "Estorno do DCP" (DCP positivo reduz o gasto da semana).
+  var entradaN = tipo === "TRANSF_RECEBIDA";
+  if (tipo !== "DEBITO" && tipo !== "BOLETO" && !entradaN) throw new Error("so debito, boleto pago ou transferencia recebida podem ser lancados na conta");
   var valor = Number(r[5]) || re.valor;
   if (!(valor > 0)) throw new Error("Essa notificacao chegou sem valor. Toque em Ignorar e lance a mao.");
   var conta = String(p.conta || "").toUpperCase();
   if (!conta) throw new Error("escolha a conta");
   var escopo = (re.escopo || String(r[8]) || "PF") === "PJ" ? "PJ" : "PF";
-  var cat = String(p.categoria || "DCP").toUpperCase();
-  if (["DCP", "DESPESA FIXA", "EXTRAORDINARIA"].indexOf(cat) < 0) cat = "DCP";
+  var cat = String(p.categoria || (entradaN ? "EXTRAORDINARIA" : "DCP")).toUpperCase();
+  if (entradaN) { if (["DCP", "EXTRAORDINARIA"].indexOf(cat) < 0) cat = "EXTRAORDINARIA"; }
+  else if (["DCP", "DESPESA FIXA", "EXTRAORDINARIA"].indexOf(cat) < 0) cat = "DCP";
   var estab = String(r[6]) || re.estab;
-  var desc = String(p.descricao || estab || (tipo === "BOLETO" ? "BOLETO" : "DEBITO")).toUpperCase();
+  var desc = String(p.descricao || estab || (tipo === "BOLETO" ? "BOLETO" : entradaN ? "TRANSFERENCIA RECEBIDA" : "DEBITO")).toUpperCase();
   var dataIso = _notifDataIso(r[9]);
   if (dataIso > _hojeISOBRT()) dataIso = _hojeISOBRT();
   _setConfig(ss.getSheetByName("CONFIG"), "NOTIF_CONTA_" + escopo, conta);
@@ -14021,7 +14025,7 @@ function classificarNotificacaoConta(ss, p) {
   if (_MEMO) _MEMO.notif = undefined;
   var res;
   try {
-    res = lancar(ss, { data: dataIso, descricao: desc, valor: -Math.abs(valor), tipo: cat, categoria: cat, forma: conta, status: "EXECUTADO", obs: "" });
+    res = lancar(ss, { data: dataIso, descricao: desc, valor: (entradaN ? 1 : -1) * Math.abs(valor), tipo: cat, categoria: cat, forma: conta, status: "EXECUTADO", obs: "" });
   } catch (eC) {
     loc.sh.getRange(loc.row, 11).setValue("PENDENTE");
     throw eC;
@@ -14047,7 +14051,7 @@ function classificarNotificacoesLote(ss, p) {
         if (it.via === "ignorar") {
           ignorarNotificacao(ss, { key: it.key });
         } else if (it.via === "conta") {
-          classificarNotificacaoConta(ss, { key: it.key, conta: it.conta, categoria: it.categoria });
+          classificarNotificacaoConta(ss, { key: it.key, conta: it.conta, categoria: it.categoria, descricao: it.descricao });
         } else if (it.via === "vincularPlano") {
           vincularNotificacaoPlano(ss, { key: it.key, row: it.row });
         } else if (it.via === "vincularCartao") {

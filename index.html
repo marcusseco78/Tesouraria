@@ -7701,22 +7701,25 @@ function CardNotificacoes({data,onUpdate}){
   const CATS_N=["DCP","DESPESA FIXA","EXTRAORDINARIA"];
   const chaveDe=it=>it.escopo==="PJ"?"PJ":(it.final||"PF");
   const cartaoDe=it=>sel[it.key]?.cartao||nt.mapa[chaveDe(it)]||"";
-  const catDe=it=>sel[it.key]?.cat||"DCP";
+  const catDe=it=>sel[it.key]?.cat||(it.tipo==="TRANSF_RECEBIDA"?"EXTRAORDINARIA":"DCP");
+  const descDe=it=>(sel[it.key]?.desc!==undefined?sel[it.key].desc:"");
   const setK=(k,v)=>setSel(s=>({...s,[k]:{...(s[k]||{}),...v}}));
   // [NOVO 03/11] Débito e boleto pago saem direto da CONTA (não é cartão).
   const contasN=(data.contas||[]).filter(c=>c.ativa!==false);
   const contaMapa=nt.contaMapa||{};
   const contaDe=it=>sel[it.key]?.conta||contaMapa[it.escopo==="PJ"?"PJ":"PF"]||"";
   const ehSaidaConta=it=>it.tipo==="DEBITO"||it.tipo==="BOLETO";
-  const lancavel=it=>(it.tipo==="CREDITO"&&it.valor>0)||(ehSaidaConta(it)&&it.valor>0);
+  // [NOVO 08/12] Transferencia recebida vira lancamento quando o Marcus escolhe a categoria (Extra / Estorno DCP); sem escolha continua "Já vi".
+  const entradaLanca=it=>it.tipo==="TRANSF_RECEBIDA"&&it.valor>0&&!!sel[it.key]?.cat;
+  const lancavel=it=>(it.tipo==="CREDITO"&&it.valor>0)||(ehSaidaConta(it)&&it.valor>0)||entradaLanca(it);
   // [NOVO 17/11] Escolher cartão/conta/categoria marca a caixa sozinho (se já der pra lançar).
   const escolher=(it,v)=>{
     setK(it.key,v);
     const cartaoOk=v.cartao||sel[it.key]?.cartao||nt.mapa[chaveDe(it)];
     const contaOk=v.conta||sel[it.key]?.conta||contaMapa[it.escopo==="PJ"?"PJ":"PF"];
-    if(lancavel(it)&&(it.tipo==="CREDITO"?cartaoOk:contaOk)) setMarc(m=>({...m,[it.key]:true}));
+    if((lancavel(it)||(it.tipo==="TRANSF_RECEBIDA"&&it.valor>0&&v.cat))&&(it.tipo==="CREDITO"?cartaoOk:contaOk)) setMarc(m=>({...m,[it.key]:true}));
   };
-  const ehInfo=it=>it.tipo!=="CREDITO"&&!ehSaidaConta(it); // so "Já vi"
+  const ehInfo=it=>it.tipo!=="CREDITO"&&!ehSaidaConta(it)&&!entradaLanca(it); // so "Já vi"
   // [19/11] Escolher uma previsao pra casar so MARCA (fica destacada e a caixa liga); casa de verdade ao lancar (junto com as outras ou so esta).
   const vincDe=it=>sel[it.key]?.vinc||null;
   const escolherVinc=(it,vinc)=>{
@@ -7748,7 +7751,7 @@ function CardNotificacoes({data,onUpdate}){
     try{
       const r=await api({action:"classificarNotificacoesLote",itens:marcadas.map(it=>vincDe(it)?(vincDe(it).tipo==="cartao"?{key:it.key,via:"vincularCartao",cartao:cartaoDe(it),row:vincDe(it).row}:{key:it.key,via:"vincularPlano",row:vincDe(it).row}):ehInfo(it)?{key:it.key,via:"ignorar"}:it.tipo==="CREDITO"
         ?{key:it.key,via:"cartao",cartao:cartaoDe(it),categoria:catDe(it)}
-        :{key:it.key,via:"conta",conta:contaDe(it),categoria:catDe(it)})});
+        :{key:it.key,via:"conta",conta:contaDe(it),categoria:catDe(it),descricao:descDe(it)||undefined})});
       onUpdate(r.parcial?{...data,notificacoes:r.notificacoes}:r);
       const er=(r.lote&&r.lote.erros)||[];
       setMarc({});
@@ -7760,7 +7763,7 @@ function CardNotificacoes({data,onUpdate}){
   const lancarConta=async it=>{
     const conta=contaDe(it); if(!conta){alert("Escolha a conta.");return;}
     setBusy(it.key);
-    try{ onUpdate(await api({action:"classificarNotificacaoConta",key:it.key,conta,categoria:catDe(it)})); }catch(e){alert(e.message);}
+    try{ onUpdate(await api({action:"classificarNotificacaoConta",key:it.key,conta,categoria:catDe(it),descricao:descDe(it)||undefined})); }catch(e){alert(e.message);}
     setBusy("");
   };
   const vincularPlano=async(it,cand)=>{
@@ -7887,6 +7890,18 @@ function CardNotificacoes({data,onUpdate}){
           <div style={{display:"flex",gap:8,marginTop:8}}>
             <button disabled={busy===it.key} onClick={()=>vincDe(it)?vincularPlano(it,vincDe(it)):lancarConta(it)} style={{flex:1,minHeight:42,borderRadius:12,border:0,background:C.accent,color:"#fff",fontWeight:800,fontSize:14,fontFamily:"inherit"}}>{busy===it.key?"...":(vincDe(it)?"Executar no plano":"Lançar na conta")}</button>
             <button disabled={busy===it.key} onClick={()=>ignorar(it)} style={{minHeight:42,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontSize:13,fontFamily:"inherit"}}>Ignorar</button></div>
+        </div>:it.tipo==="TRANSF_RECEBIDA"&&it.valor>0?<div>
+          {!contaMapa[it.escopo==="PJ"?"PJ":"PF"]&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>
+            {contasN.map(c=><Pil key={c.id} on={contaDe(it)===c.id} onClick={()=>escolher(it,{conta:c.id})}>{c.nome}</Pil>)}</div>}
+          <div style={{fontSize:12,fontWeight:700,color:C.textSub,marginBottom:6}}>Lançar como entrada na conta:</div>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            <Pil on={sel[it.key]?.cat==="EXTRAORDINARIA"} onClick={()=>escolher(it,{cat:"EXTRAORDINARIA"})}>Extra</Pil>
+            <Pil on={sel[it.key]?.cat==="DCP"} onClick={()=>escolher(it,{cat:"DCP"})}>Estorno do DCP</Pil></div>
+          {entradaLanca(it)&&<input value={descDe(it)} onChange={e=>setK(it.key,{desc:e.target.value})} placeholder={"Nome do lançamento (ex.: "+(sel[it.key]?.cat==="DCP"?"Estorno hambúrguer":"Venda da geladeira")+")"}
+            style={{width:"100%",boxSizing:"border-box",marginTop:8,padding:"10px 12px",borderRadius:10,border:"1px solid "+C.border,fontSize:16,fontFamily:"inherit"}}/>}
+          <div style={{display:"flex",gap:8,marginTop:8}}>
+            <button disabled={busy===it.key||(!vincDe(it)&&!entradaLanca(it))} onClick={()=>vincDe(it)?vincularPlano(it,vincDe(it)):lancarConta(it)} style={{flex:1,minHeight:42,borderRadius:12,border:0,background:C.accent,opacity:(!vincDe(it)&&!entradaLanca(it))?0.4:1,color:"#fff",fontWeight:800,fontSize:14,fontFamily:"inherit"}}>{busy===it.key?"...":(vincDe(it)?"Executar no plano":"Lançar na conta")}</button>
+            <button disabled={busy===it.key} onClick={()=>ignorar(it)} style={{minHeight:42,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontSize:13,fontFamily:"inherit"}}>Já vi</button></div>
         </div>:
         <button disabled={busy===it.key} onClick={()=>setMarc(m=>({...m,[it.key]:!m[it.key]}))} style={{minHeight:40,padding:"0 14px",borderRadius:12,border:"1px solid "+(marc[it.key]?C.accent:C.border),background:marc[it.key]?C.accent:"#fff",color:marc[it.key]?"#fff":C.text,fontWeight:700,fontSize:14,fontFamily:"inherit"}}>{vincDe(it)?(marc[it.key]?"Executar no plano ✓":"Executar no plano"):(marc[it.key]?"Já vi ✓":"Já vi")}</button>}</div>}
       </>}
@@ -7929,7 +7944,8 @@ function calcBalancoCiclo(data,escopo,janOv){
       const ehLucros=String(r.descricao||"").toUpperCase().indexOf("LUCROS")>=0;
       if(escopo){ if(ehLucros) (v>0?rec:fix).push({...it,desc:"Lucros: "+it.desc}); else foraTransf+=v; }
       return; }
-    if(v>0) rec.push(it);
+    // [08/12] Entrada avulsa (venda, estorno extra) e EXTRAORDINARIA positiva: nao entra na sobra planejada como receita.
+    if(v>0&&cat!=="EXTRAORDINARIA"&&tipo!=="EXTRAORDINARIA") rec.push(it);
     else if(cat==="EXTRAORDINARIA"||tipo==="EXTRAORDINARIA") ext.push(it);
     else if(cat.indexOf("DIVIDA")===0||cat.indexOf("EMPREST")>=0||tipo.indexOf("EMPREST")>=0||cat.indexOf("AMORT")>=0||tipo.indexOf("AMORT")>=0) div.push(it);
     else pushFix(it,r.descricao);
@@ -14992,7 +15008,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261208.2200 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261208.2330 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15123,7 +15139,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261208.2200
+      // HTML v3.20261208.2330
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
