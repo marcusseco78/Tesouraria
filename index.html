@@ -9601,40 +9601,71 @@ function Fluxo({data,onUpdate,destaque,onIrPara,estouro}){
 // anterior, com caixinha (pra deixar algum de fora) e valor editavel. Uma recarga so.
 function ExecutarVencidos({itens,hj,onUpdate,data}){
   const elegiveis=(itens||[]).filter(i=>i.status==="PROGRAMADO"&&i.categoria!=="DCP_PROVISAO"&&i.data<=hj&&!ehTipoFaturaCartao(i.tipo));
+  // [NOVO 09/12, pedido do Marcus] "Pagar hoje": agendados para os proximos 14 dias, para adiantar em lote.
+  // Executa com a data de HOJE (dataReal=hj); a data programada original deixa de valer. Fatura de cartao fica de fora (tem fluxo proprio).
+  const limFut=(()=>{const d=new Date(hj+"T12:00:00");d.setDate(d.getDate()+14);return d.toISOString().slice(0,10);})();
+  const futuros=(itens||[]).filter(i=>i.status==="PROGRAMADO"&&i.categoria!=="DCP_PROVISAO"&&i.data>hj&&i.data<=limFut&&!ehTipoFaturaCartao(i.tipo))
+    .sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0);
   const [aberto,setAberto]=useState(false);
   const [vals,setVals]=useState({});
   const [fora,setFora]=useState({});
+  const [inc,setInc]=useState({});
   const [load,setLoad]=useState(false);
-  if(!elegiveis.length) return null;
+  if(!elegiveis.length&&!futuros.length) return null;
   const valDe=i=>vals[i.row]!==undefined?vals[i.row]:formatarValorInicial(Math.abs(i.valor));
-  const marcados=elegiveis.filter(i=>!fora[i.row]);
+  const marcV=elegiveis.filter(i=>!fora[i.row]);
+  const marcF=futuros.filter(i=>inc[i.row]);
+  const total=marcV.length+marcF.length;
+  const nomeDe=i=>{let o={};try{o=JSON.parse(i.obs||"{}");}catch(e){}return o.apelido||i.descricao;};
+  const fechar=()=>{setAberto(false);setVals({});setFora({});setInc({});};
   async function executar(){
-    if(!marcados.length) return;
+    if(!total) return;
     setLoad(true);
     try{
-      const itensLote=marcados.map(i=>({row:i.row,valorReal:numBR(valDe(i))*(i.valor<0?-1:1),dataReal:i.data}));
+      const itensLote=[
+        ...marcV.map(i=>({row:i.row,valorReal:numBR(valDe(i))*(i.valor<0?-1:1),dataReal:i.data})),
+        ...marcF.map(i=>({row:i.row,valorReal:numBR(valDe(i))*(i.valor<0?-1:1),dataReal:hj}))];
       const r=await api({action:"baixaLote",itens:itensLote});
       onUpdate&&onUpdate(r);
       if(r&&r.lote&&r.lote.erros&&r.lote.erros.length) alert("Executados: "+r.lote.feitos+"\nCom problema:\n"+r.lote.erros.join("\n"));
-      setAberto(false);setVals({});setFora({});
+      fechar();
     }catch(e){alert(e.message);}
     setLoad(false);
   }
-  if(!aberto) return <button onClick={()=>setAberto(true)} style={{width:"100%",minHeight:48,marginBottom:12,borderRadius:16,border:"1px solid "+C.accent,background:C.surface,color:C.accent,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>Executar vencidos ({elegiveis.length})</button>;
+  const btnAb={flex:1,minHeight:48,borderRadius:16,border:"1px solid "+C.accent,background:C.surface,color:C.accent,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"};
+  if(!aberto) return <div style={{display:"flex",gap:8,marginBottom:12}}>
+    {elegiveis.length>0&&<button onClick={()=>setAberto(true)} style={btnAb}>Executar vencidos ({elegiveis.length})</button>}
+    {futuros.length>0&&<button onClick={()=>setAberto(true)} style={btnAb}>Pagar hoje ({futuros.length})</button>}
+  </div>;
+  const linha=(i,on,toggle,dataTxt)=><div key={i.row} style={{display:"flex",alignItems:"center",gap:10,marginBottom:8,opacity:on?1:0.45}}>
+    <input type="checkbox" checked={on} onChange={toggle} style={{width:22,height:22,flexShrink:0}}/>
+    <div style={{flex:1,minWidth:0}}>
+      <div style={{fontSize:13,fontWeight:700,color:C.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{nomeDe(i)}</div>
+      <div style={{fontSize:10,color:C.textMuted}}>{dataTxt} · {i.forma}</div>
+    </div>
+    <input type="text" inputMode="numeric" value={valDe(i)} disabled={!on} onChange={e=>setVals(v=>({...v,[i.row]:formatarMoedaInput(e.target.value)}))}
+      style={{width:104,minHeight:44,padding:"8px 10px",borderRadius:12,border:"1px solid "+C.border,fontSize:16,fontWeight:700,textAlign:"right",fontFamily:"inherit",boxSizing:"border-box",background:C.surface,color:i.valor<0?C.red:C.blue}}/>
+  </div>;
+  const diasFut=[...new Set(futuros.map(i=>i.data))];
   return <div style={{background:C.surface,border:"1px solid "+C.border,borderRadius:20,padding:"14px 16px",marginBottom:12}}>
-    <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:10}}>Executar vencidos — desmarque o que ficar de fora, ajuste o valor se precisar</div>
-    {elegiveis.map(i=>{const on=!fora[i.row];return <div key={i.row} style={{display:"flex",alignItems:"center",gap:10,marginBottom:8,opacity:on?1:0.45}}>
-      <input type="checkbox" checked={on} onChange={()=>setFora(f=>({...f,[i.row]:on}))} style={{width:22,height:22,flexShrink:0}}/>
-      <div style={{flex:1,minWidth:0}}>
-        <div style={{fontSize:13,fontWeight:700,color:C.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{(()=>{let o={};try{o=JSON.parse(i.obs||"{}");}catch(e){}return o.apelido||i.descricao;})()}</div>
-        <div style={{fontSize:10,color:C.textMuted}}>{fmtD(i.data).slice(0,5)} · {i.forma}</div>
-      </div>
-      <input type="text" inputMode="numeric" value={valDe(i)} disabled={!on} onChange={e=>setVals(v=>({...v,[i.row]:formatarMoedaInput(e.target.value)}))}
-        style={{width:104,minHeight:44,padding:"8px 10px",borderRadius:12,border:"1px solid "+C.border,fontSize:16,fontWeight:700,textAlign:"right",fontFamily:"inherit",boxSizing:"border-box",background:C.surface,color:i.valor<0?C.red:C.blue}}/>
-    </div>;})}
+    {elegiveis.length>0&&<>
+      <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:10}}>Executar vencidos — desmarque o que ficar de fora, ajuste o valor se precisar</div>
+      {elegiveis.map(i=>linha(i,!fora[i.row],()=>setFora(f=>({...f,[i.row]:!fora[i.row]})),fmtD(i.data).slice(0,5)))}
+    </>}
+    {futuros.length>0&&<>
+      <div style={{fontSize:13,fontWeight:800,color:C.text,margin:elegiveis.length?"14px 0 4px":"0 0 4px"}}>Pagar hoje — marque o que você quer adiantar</div>
+      <div style={{fontSize:11,color:C.textSub,marginBottom:10,lineHeight:1.4}}>Executa com a data de hoje ({fmtD(hj).slice(0,5)}), nos próximos 14 dias. Fatura de cartão não entra aqui.</div>
+      {diasFut.map(d=>{const doDia=futuros.filter(i=>i.data===d);const todos=doDia.every(i=>inc[i.row]);
+        return <div key={d} style={{marginBottom:6}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",margin:"4px 0 6px"}}>
+            <span style={{fontSize:12,fontWeight:800,color:C.textSub}}>{fmtD(d).slice(0,5)}</span>
+            <span onClick={()=>setInc(m=>{const n={...m};doDia.forEach(i=>{n[i.row]=!todos;});return n;})} style={{fontSize:12,fontWeight:800,color:C.accent,cursor:"pointer",padding:"6px 2px"}}>{todos?"Desmarcar o dia":"Marcar o dia todo"}</span></div>
+          {doDia.map(i=>linha(i,!!inc[i.row],()=>setInc(m=>({...m,[i.row]:!m[i.row]})),"agendado "+fmtD(i.data).slice(0,5)))}
+        </div>;})}
+    </>}
     <div style={{display:"flex",gap:8,marginTop:6}}>
-      <button onClick={executar} disabled={load||!marcados.length} style={{flex:1,minHeight:48,borderRadius:12,border:"none",background:C.accent,color:"#fff",fontSize:15,fontWeight:800,cursor:"pointer",fontFamily:"inherit",opacity:marcados.length?1:0.5}}>{load?"Executando...":"Executar "+marcados.length}</button>
-      <button onClick={()=>{setAberto(false);setVals({});setFora({});}} disabled={load} style={{minHeight:48,padding:"0 16px",borderRadius:12,border:"1px solid "+C.border,background:C.surface,color:C.textSub,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
+      <button onClick={executar} disabled={load||!total} style={{flex:1,minHeight:48,borderRadius:12,border:"none",background:C.accent,color:"#fff",fontSize:15,fontWeight:800,cursor:"pointer",fontFamily:"inherit",opacity:total?1:0.5}}>{load?"Executando...":"Executar "+total}</button>
+      <button onClick={fechar} disabled={load} style={{minHeight:48,padding:"0 16px",borderRadius:12,border:"1px solid "+C.border,background:C.surface,color:C.textSub,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Cancelar</button>
     </div>
   </div>;
 }
@@ -15008,7 +15039,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261208.2330 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261209.1900 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15139,7 +15170,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261208.2330
+      // HTML v3.20261209.1900
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
