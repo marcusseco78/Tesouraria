@@ -1,4 +1,4 @@
-// VERSAO: v3.20261208.1410
+// VERSAO: v3.20261208.2200
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -433,7 +433,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261208.1410",
+    scriptVersion: "v3.20261208.2200",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -14064,6 +14064,11 @@ function classificarNotificacoesLote(ss, p) {
     }
   } finally {
     _PULAR_RECARGA = false;
+  }
+  // [NOVO 08/12] So "ignorar": nao mexe em dinheiro nenhum, entao nao precisa recarregar a planilha
+  // (a recarga levava de 7 s a mais de 2 min so para tirar avisos da fila). Devolve so a fila nova.
+  if (itens.every(function (x) { return x.via === "ignorar"; })) {
+    return { parcial: true, notificacoes: _lerNotificacoesPendentes(ss), lote: { feitos: feitos, erros: erros } };
   }
   Object.keys(cartoes).forEach(function (c) { _restaurarSumifFatura(ss, c); });
   SpreadsheetApp.flush();
