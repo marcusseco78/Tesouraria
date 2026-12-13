@@ -1754,18 +1754,54 @@ function CicloCard({fluxo,nome,atual,dcpResumo,basais,data,capPadrao,janela}){
       <KPI label="Receitas" value={fmt(receitas)} color={C.blue} bg={C.blueLight}/>
       <KPI label="Saídas" value={fmt(saidas)} color={C.red} bg={C.redLight}/>
     </div>
-    {balCiclo&&capPadrao&&(()=>{
-      // [22/11] Sobra do ciclo (mesma conta do Balanco) e quanto ela representa da capacidade de poupanca padrao.
-      // Ciclo futuro sem provisoes de DCP lancadas: desconta a media do DCP.
-      const semProv=!atual&&!balCiclo.dcpPlan;
-      const sobra=_r2(balCiclo.total-(semProv?capPadrao.dcpMed:0)),cap=capPadrao.cap;
-      const pc=cap>0?Math.round(sobra/cap*100):null;
-      return <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,background:C.borderLight,borderRadius:12,padding:"10px 12px",marginBottom:12}}>
-        <div><Label>Sobra do ciclo</Label>
-          <div style={{fontSize:17,fontWeight:800,fontVariantNumeric:"tabular-nums",color:sobra<0?C.red:C.text,marginTop:2}}>{(sobra<0?"− ":"")+fmt(Math.abs(sobra))}</div></div>
-        {pc!=null&&<div style={{textAlign:"right"}}>
-          <div style={{fontSize:17,fontWeight:800,color:C.text}}>{pc}%</div>
-          <div style={{fontSize:10,fontWeight:600,color:C.textMuted}}>da capacidade padrão ({fmt(cap)})</div></div>}
+    {(()=>{
+      // [13/12, pedido do Marcus] Sobra DE CAIXA: o que entrou e saiu do banco nas datas reais (fatura pelo valor pago).
+      // Cofre e transferencias entre contas proprias ficam fora. DCP conta como saiu (na conta + reserva ainda nao gasta).
+      const semAc=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+      let rec=0,ext=0,fix=0,fat=0,dcpC=0,dcpR=0,cofre=0;
+      rows.forEach(r=>{
+        const t=semAc(r.tipo),c=semAc(r.categoria),v=Number(r.valor)||0;
+        if(t==="COFRE"||c==="COFRE"){cofre+=v;return;}
+        if(t.indexOf("TRANSFERENCIA")>=0||c.indexOf("TRANSFERENCIA")>=0) return;
+        if(t.indexOf("CARTAO")===0||c==="CARTAO"){fat+=v;return;}
+        if(t==="DCP_PROVISAO"||c==="DCP_PROVISAO"){dcpR+=v;return;}
+        if(t==="DCP"||c==="DCP"){dcpC+=v;return;}
+        if(t==="RECEITA"){rec+=v;return;}
+        if(t==="EXTRAORDINARIA"||c==="EXTRAORDINARIA"){ext+=v;return;}
+        fix+=v;
+      });
+      // Ciclo futuro sem reserva de DCP lancada: usa a media do DCP como previsao.
+      const semProv=!atual&&!balCiclo?.dcpPlan&&dcpR===0&&capPadrao;
+      if(semProv) dcpR=-(capPadrao.dcpMed||0);
+      const entrou=_r2(rec+(ext>0?ext:0)),saiuFix=_r2(-fix+(ext<0?-ext:0));
+      const saiuTot=_r2(saiuFix-fat-dcpC-dcpR);
+      const sobra=_r2(entrou-saiuTot);
+      const aporte=_r2(-cofre),naConta=_r2(sobra-aporte);
+      // Fatura ja comprometida do proximo ciclo (so ciclo atual).
+      let prox=0;
+      if(atual){
+        const k0=rows.length?cicloKey(rows[0].data):null;
+        const fut=(data.fluxo||[]).filter(r=>ehTipoFaturaCartao(r.tipo)&&r.data&&r.data>hj&&cicloKey(r.data)!==k0&&String(r.status||"").toUpperCase()!=="EXECUTADO");
+        if(fut.length){const dmin=fut.reduce((m,r)=>r.data<m?r.data:m,fut[0].data),kmin=cicloKey(dmin);prox=_r2(fut.filter(r=>cicloKey(r.data)===kmin).reduce((s,r)=>s+Math.abs(r.valor),0));}
+      }
+      const L=({n,v,cor,peq})=><div style={{display:"flex",justifyContent:"space-between",fontSize:peq?11:13,color:peq?C.textMuted:C.text,paddingLeft:peq?10:0,paddingTop:peq?2:6,fontVariantNumeric:"tabular-nums"}}><span style={{color:peq?C.textMuted:C.textMuted,fontWeight:peq?500:700}}>{n}</span><span style={{fontWeight:peq?500:700,color:cor||(peq?C.textMuted:C.text)}}>{v}</span></div>;
+      return <div style={{background:C.borderLight,borderRadius:12,padding:"10px 12px",marginBottom:12}}>
+        <Label>Sobra de caixa</Label>
+        <div style={{fontSize:20,fontWeight:800,fontVariantNumeric:"tabular-nums",color:sobra<0?C.red:C.green,marginTop:2}}>{(sobra<0?"− ":"")+fmt(Math.abs(sobra))}</div>
+        <div style={{fontSize:10,fontWeight:600,color:C.textMuted,marginBottom:4}}>entrou menos saiu do banco</div>
+        <L n="Entrou" v={fmt(entrou)} cor={C.green}/>
+        <L peq n="Receitas" v={fmt(rec)}/>
+        {ext!==0&&<L peq n="Vendas e extras" v={(ext<0?"− ":"")+fmt(Math.abs(ext))}/>}
+        <L n="Saiu" v={fmt(saiuTot)}/>
+        <L peq n="Despesas fixas" v={fmt(saiuFix)}/>
+        {fat!==0&&<L peq n="Faturas pagas" v={fmt(-fat)}/>}
+        {dcpC!==0&&<L peq n="DCP na conta" v={fmt(-dcpC)}/>}
+        {dcpR!==0&&<L peq n={semProv?"DCP previsto (média)":"Reserva do DCP a gastar"} v={fmt(-dcpR)}/>}
+        {aporte!==0&&<div style={{background:C.card||"#fff",borderRadius:8,padding:"6px 10px",marginTop:8,fontSize:12}}>
+          <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:C.textMuted}}>{aporte>0?"Foi para o cofre":"Saiu do cofre"}</span><span style={{fontWeight:700}}>{fmt(Math.abs(aporte))}</span></div>
+          <div style={{display:"flex",justifyContent:"space-between",marginTop:2}}><span style={{color:C.textMuted}}>Ficou na conta</span><span style={{fontWeight:700}}>{(naConta<0?"− ":"")+fmt(Math.abs(naConta))}</span></div>
+        </div>}
+        {prox>0&&<div style={{background:"#FEF9C3",color:"#854D0E",borderRadius:8,padding:"6px 10px",marginTop:8,fontSize:12,display:"flex",justifyContent:"space-between",fontWeight:600}}><span>Já comprometido na próxima fatura</span><span>{fmt(prox)}</span></div>}
       </div>;
     })()}
     {Object.keys(faturasPorCartao).some(cid=>faturasPorCartao[cid]>0)&&<div style={{borderTop:"1px solid "+C.border,paddingTop:10,display:"flex",gap:8,marginBottom:10,flexWrap:"wrap"}}>
@@ -15039,7 +15075,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261209.1900 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261213.0040 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15170,7 +15206,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261209.1900
+      // HTML v3.20261213.0040
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
