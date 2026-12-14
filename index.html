@@ -8100,7 +8100,7 @@ function CardBalancoCiclo({data}){
         {cD>0&&<Item c={cor.d} t="DCP estourado" v={inteiro(-cD)}/>}
         {cE>0&&<Item c={cor.e} t="Extraordinárias" v={inteiro(-cE)}/>}
         {cC>0&&<Item c={cor.c} t="Cartões sem classificação" v={inteiro(-cC)}/>}
-        <Item c="transparent" t={b.V>0?"Sobra do ciclo (com economia do DCP)":"Sobra do ciclo"} v={inteiroSS(b.total)}/>
+        <Item c="transparent" t={b.V>0?"Sobra planejada (com economia do DCP)":"Sobra planejada do ciclo"} v={inteiroSS(b.total)}/>
         {b.G>0&&<Item c={cor.k} t="· já guardada em cofres" v={inteiroSS(b.G)}/>}
         {b.G<0&&<Item c={cor.k} t="· resgatado de cofres" v={inteiro(-b.G)}/>}
         <Item c={cor.s} t="· ainda na conta" v={inteiroSS(b.G>0?_r2(b.total-b.G):b.total)}/>
@@ -15075,7 +15075,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261214.0850 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261214.1255 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15206,7 +15206,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261214.0850
+      // HTML v3.20261214.1255
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
