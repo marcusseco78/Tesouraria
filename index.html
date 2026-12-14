@@ -1713,7 +1713,7 @@ function KPI({label,value,sub,color,bg,raw}){const neg=typeof raw==="number"&&ra
 </div>;}
 
 // ── CICLO CARD ────────────────────────────────────────────────────────────────
-function CicloCard({fluxo,nome,atual,dcpResumo,basais,data,capPadrao,janela}){
+function CicloCard({fluxo,nome,atual,dcpResumo,basais,data,capPadrao,janela,cicloKey}){
   const [verSaidas,setVerSaidas]=useState(false);
   const balCiclo=useMemo(()=>{try{return calcBalancoCiclo(data,null,atual?null:janela);}catch(e){return null;}},[data.fluxo,data.cartaoItens,data.cartoes,data.contas,data.config,data.dcpResumo,atual,janela&&janela.inicio]);
   const [ordemSaidas,setOrdemSaidas]=useState("data");
@@ -2077,7 +2077,7 @@ function Dashboard({data,onUpdate,estouro,onIrPara}){
       <Chart pts={chartPts} zoomX={zoomX}/>
     </Card>
     </>}
-    {ciclos.map((k,i)=><CicloCard key={k} fluxo={fluxo.filter(r=>r.data&&cicloKey(r.data)===k)} nome={cicloNomeDeKey(k)} atual={i===0} dcpResumo={dcpResumo} basais={basais} data={data} capPadrao={capPadrao} janela={janDeKey(k)}/>)}
+    {ciclos.map((k,i)=><CicloCard key={k} fluxo={fluxo.filter(r=>r.data&&cicloKey(r.data)===k)} nome={cicloNomeDeKey(k)} atual={i===0} dcpResumo={dcpResumo} basais={basais} data={data} capPadrao={capPadrao} janela={janDeKey(k)} cicloKey={cicloKey}/>)}
     <div style={{height:8}}/>
   </div>;
 }
@@ -15075,7 +15075,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261213.0040 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261214.0850 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15206,7 +15206,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261213.0040
+      // HTML v3.20261214.0850
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
