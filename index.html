@@ -11401,7 +11401,7 @@ function SeletorDocumentoDrive({onEscolher,onFechar}){
     <div style={{padding:10}}><button type="button" onClick={onFechar} style={{height:40,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontFamily:"inherit",fontWeight:700,cursor:"pointer",color:C.textSub}}>Fechar</button></div>
   </div>;
 }
-function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor,onDia}){
+function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor,onDia,onParc}){
   // modoNovo: formulario de NOVA recorrencia -- nao salva sozinho; devolve a regra (onRegra), o valor (onValor) e o dia (onDia).
   item=item||{};
   let rj0={};try{rj0=(JSON.parse(item.obs||"{}")||{}).reajuste||{};}catch(e){}
@@ -11520,6 +11520,11 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor,onDia}){
       if(v>0&&onValor) onValor(v);
     }
     if(L.dia_pagamento&&onDia) onDia(String(parseInt(L.dia_pagamento)||""));
+    const np=parseInt(L.numero_parcelas)||0;
+    if(np>0&&onParc){
+      onParc(String(np));
+      if(ind!=="SALARIO_MINIMO"&&!(somaReais>0)&&Number(L.valor_parcela_reais)>0&&onValor) onValor(Number(L.valor_parcela_reais));
+    }
     setLeitura(null);
     setOk("Dados do documento aplicados. Confira os campos antes de salvar.");
   }
@@ -11548,7 +11553,7 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor,onDia}){
       {leitura&&<div style={{marginTop:8,background:C.borderLight,borderRadius:12,padding:"12px 14px",fontSize:13,lineHeight:1.45}}>
         <div style={{fontWeight:800,marginBottom:4}}>Sugerido pelo Gemini · confira</div>
         {leitura.resumo&&<div style={{marginBottom:6}}>{leitura.resumo}</div>}
-        <div style={{color:C.textMuted,fontSize:12}}>Indexador: <b style={{color:C.text}}>{String(leitura.indexador||"não achei").replace("_"," ").toLowerCase()}</b>{leitura.dia_pagamento?" · pagamento até o dia "+leitura.dia_pagamento:""}{leitura.aniversario_mes?" · aniversário "+(leitura.aniversario_dia||"?")+"/"+leitura.aniversario_mes:""}</div>
+        <div style={{color:C.textMuted,fontSize:12}}>Indexador: <b style={{color:C.text}}>{String(leitura.indexador||"não achei").replace("_"," ").toLowerCase()}</b>{leitura.dia_pagamento?" · pagamento até o dia "+leitura.dia_pagamento:""}{leitura.numero_parcelas?" · "+leitura.numero_parcelas+" parcelas"+(leitura.valor_parcela_reais?" de "+fmt(leitura.valor_parcela_reais):""):""}{leitura.aniversario_mes?" · aniversário "+(leitura.aniversario_dia||"?")+"/"+leitura.aniversario_mes:""}</div>
         {(leitura.itens||[]).length>0&&<div style={{marginTop:8}}>
           <div style={{fontSize:12,color:C.textMuted,marginBottom:4}}>Marque só o que entra nesta despesa:</div>
           {(leitura.itens||[]).map((x,i)=><label key={i} style={{display:"flex",alignItems:"center",gap:10,minHeight:44,borderTop:"1px solid "+C.border}}>
@@ -12507,7 +12512,7 @@ function FormNovaRecorr({onSalvo,onClose,data}){
             style={{minHeight:40,padding:"0 14px",borderRadius:20,fontSize:13,fontWeight:700,border:"1px solid "+(envPad===env.id?C.accent:C.border),background:envPad===env.id?C.accent:C.surface,color:envPad===env.id?"#fff":C.textSub,cursor:"pointer",fontFamily:"inherit"}}>{env.nome}</button>)}
         </div>
       </div>}
-      {!ehCartao&&tipo!=="RECEITA"&&<BlocoReajuste modoNovo onRegra={setRegraReaj} onValor={v=>setValor(formatarMoedaInput(String(Math.round(v*100))))} onDia={d=>{if(d)setDia(d);}}/>}
+      {!ehCartao&&tipo!=="RECEITA"&&<BlocoReajuste modoNovo onRegra={setRegraReaj} onValor={v=>setValor(formatarMoedaInput(String(Math.round(v*100))))} onDia={d=>{if(d)setDia(d);}} onParc={setParc}/>}
       <button onClick={salvar} disabled={load||!desc.trim()||!valor||!alias.trim()}
         style={{background:C.accent,color:"#fff",borderRadius:8,padding:"10px",
           fontSize:14,fontWeight:700,border:"none",cursor:"pointer",width:"100%"}}>
@@ -15418,7 +15423,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261217.1405 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261217.1425 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15549,7 +15554,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261217.1405
+      // HTML v3.20261217.1425
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();

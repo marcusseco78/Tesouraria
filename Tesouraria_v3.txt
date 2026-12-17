@@ -1,4 +1,4 @@
-// VERSAO: v3.20261217.1400
+// VERSAO: v3.20261217.1425
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -439,7 +439,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261217.1400",
+    scriptVersion: "v3.20261217.1425",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -6627,6 +6627,7 @@ function lerDocumentoReajuste(ss, p) {
     "\"indexador\": \"SALARIO_MINIMO\" | \"IPCA\" | \"IGPM\" | \"INPC\" | \"PERCENTUAL_FIXO\" | \"NENHUM\", " +
     "\"itens\": [{\"descricao\": \"quem/para que (ex.: nome do filho)\", \"quantidade_salarios\": numero ou null, \"valor_reais\": numero ou null}], " +
     "\"quantidade_salarios_total\": numero ou null, \"valor_reais_total\": numero ou null, " +
+    "\"numero_parcelas\": numero de parcelas se o pagamento for parcelado (ex.: 6) ou null se for continuo/sem fim, \"valor_parcela_reais\": valor de cada parcela ou null, " +
     "\"dia_pagamento\": numero do dia do mes ou null, \"aniversario_dia\": numero ou null, \"aniversario_mes\": numero 1-12 ou null, " +
     "\"data_ultimo_reajuste_ou_inicio\": \"AAAA-MM-DD\" ou null, \"defasagem_meses\": numero ou null, " +
     "\"teto_percentual\": numero ou null, \"percentual_fixo\": numero ou null, " +
