@@ -1,4 +1,4 @@
-// VERSAO: v3.20261217.1300
+// VERSAO: v3.20261217.1330
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -210,6 +210,7 @@ function dispatch(p) {
     case "reajustesPendentes":    return reajustesPendentes(ss, p);
     case "salvarReajuste":        return salvarReajuste(ss, p);
     case "listarDrive":           return listarDrive(ss, p);
+    case "enviarDocumentoDrive":  return enviarDocumentoDrive(ss, p);
     case "aprovarReajuste":       return aprovarReajuste(ss, p);
     case "ajustarSaldoCofre":     return ajustarSaldoCofre(ss, p);
     case "salvarPrazosCofre":     return salvarPrazosCofre(ss, p);
@@ -437,7 +438,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261217.1300",
+    scriptVersion: "v3.20261217.1330",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -6581,6 +6582,25 @@ function listarDrive(ss, p) {
     arquivos.sort(function(a, b) { return a.em < b.em ? 1 : -1; });
   }
   return { drive: { atual: atual, pastas: pastas, arquivos: arquivos, busca: q } };
+}
+
+/**
+ * [NOVO 17/12, pedido do Marcus] Guarda no Drive DO PROPRIO MARCUS um documento enviado do celular (ex.: anexo de e-mail
+ * baixado). Pasta "Tesouraria - Documentos". Privado (nao compartilha). Devolve o link para anexar ao reajuste.
+ */
+function enviarDocumentoDrive(ss, p) {
+  var nome = String(p.nome || "documento").replace(/[\\\/:*?"<>|]/g, "_").slice(0, 120);
+  var mime = String(p.mime || "application/octet-stream");
+  var b64 = String(p.base64 || "");
+  if (!b64) throw new Error("Arquivo vazio.");
+  if (b64.length > 14000000) throw new Error("Arquivo grande demais (limite de uns 10 MB).");
+  var okMime = mime === "application/pdf" || mime.indexOf("image/") === 0 || mime === "application/msword" || mime.indexOf("wordprocessingml") >= 0;
+  if (!okMime) throw new Error("Tipo de arquivo nao aceito. Envie PDF, imagem ou Word.");
+  var pastas = DriveApp.getFoldersByName("Tesouraria - Documentos");
+  var pasta = pastas.hasNext() ? pastas.next() : DriveApp.createFolder("Tesouraria - Documentos");
+  var blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, _hojeISOBRT() + " " + nome);
+  var f = pasta.createFile(blob);
+  return { doc: { id: f.getId(), nome: f.getName(), url: f.getUrl() } };
 }
 
 /** Grava (ou remove, tipo NENHUM) a regra de reajuste no OBS da recorrencia. Nao muda valor. */

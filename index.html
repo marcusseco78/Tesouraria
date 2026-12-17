@@ -11418,6 +11418,26 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
   const [docUrl,setDocUrl]=useState(rj0.docUrl||"");
   const [docNome,setDocNome]=useState(rj0.docNome||"");
   const [procurando,setProcurando]=useState(false);
+  const [enviando,setEnviando]=useState(false);
+  const arqRef=useRef(null);
+  function enviarArquivo(e){
+    const f=e.target.files&&e.target.files[0];
+    e.target.value="";
+    if(!f) return;
+    if(f.size>8*1024*1024){alert("Arquivo grande demais (limite de 8 MB).");return;}
+    setEnviando(true);
+    const rd=new FileReader();
+    rd.onerror=()=>{setEnviando(false);alert("Não consegui ler o arquivo.");};
+    rd.onload=async()=>{
+      try{
+        const b64=String(rd.result).split(",")[1]||"";
+        const j=await api({action:"enviarDocumentoDrive",nome:f.name,mime:f.type||"application/octet-stream",base64:b64});
+        setDocUrl(j.doc.url);setDocNome(j.doc.nome);
+      }catch(err){alert(err.message);}
+      setEnviando(false);
+    };
+    rd.readAsDataURL(f);
+  }
   const [sm,setSm]=useState(null);
   const [load,setLoad]=useState(false);
   const [ok,setOk]=useState("");
@@ -11516,6 +11536,8 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
         <span>📄</span><a href={docUrl} target="_blank" rel="noreferrer" style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:C.accent,fontSize:14,fontWeight:700}}>{docNome||"Abrir documento"}</a>
         <button type="button" aria-label="Remover documento" onClick={()=>{setDocUrl("");setDocNome("");}} style={{border:"none",background:"transparent",fontSize:18,color:C.textMuted,cursor:"pointer"}}>✕</button></div>}
       <button type="button" onClick={()=>setProcurando(v=>!v)} style={{width:"100%",height:44,borderRadius:12,border:"1px solid "+C.border,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>{procurando?"Fechar busca":"📂 Procurar no Drive"}</button>
+      <input ref={arqRef} type="file" accept="application/pdf,image/*,.doc,.docx" onChange={enviarArquivo} style={{display:"none"}}/>
+      <button type="button" disabled={enviando} onClick={()=>arqRef.current&&arqRef.current.click()} style={{width:"100%",height:44,borderRadius:12,border:"1px solid "+C.border,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer",marginTop:8}}>{enviando?"Enviando para o seu Drive…":"📱 Enviar do celular"}</button>
       {procurando&&<SeletorDocumentoDrive onEscolher={d=>{setDocUrl(d.url);setDocNome(d.nome);setProcurando(false);}} onFechar={()=>setProcurando(false)}/>}
       <div style={{...DICA,marginTop:8}}>Ou cole o link do arquivo:</div>
       <input type="url" value={docUrl} onChange={e=>{setDocUrl(e.target.value);setDocNome("");}} placeholder="https://drive.google.com/…" style={{...INP,marginTop:4}}/>
@@ -15317,7 +15339,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261217.1320 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261217.1335 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15448,7 +15470,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261217.1320
+      // HTML v3.20261217.1335
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
