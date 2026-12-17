@@ -1,4 +1,4 @@
-// VERSAO: v3.20261216.2110
+// VERSAO: v3.20261216.2240
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -433,7 +433,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261216.2110",
+    scriptVersion: "v3.20261216.2240",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -8703,7 +8703,10 @@ function _resumoDCPCicloAtual(ss) {
     .filter(function(pv) {
       if (!cicloAtual || pv.ciclo === cicloAtual) return true;
       // so provisao ANTERIOR ao ciclo atual (nunca de ciclo futuro)
-      return _minAtual !== null && pv.data < _minAtual && pv.status !== "EXECUTADO" && String(pv.data).slice(0, 10) >= _hojeDcp;
+      // A data-chave da provisao e a SEGUNDA (inicio da semana): a semana so termina 6 dias depois.
+      var _d0 = String(pv.data).slice(0, 10);
+      var _fim = new Date(Date.UTC(+_d0.slice(0, 4), +_d0.slice(5, 7) - 1, +_d0.slice(8, 10) + 6)).toISOString().slice(0, 10);
+      return _minAtual !== null && _d0 < String(_minAtual).slice(0, 10) && pv.status !== "EXECUTADO" && _fim >= _hojeDcp;
     })
     .sort(function(a, b) { return a.data < b.data ? -1 : 1; });
 
