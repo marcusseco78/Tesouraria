@@ -11363,6 +11363,44 @@ function PadronizarNomes({itens,onUpdate,onFechar}){
 }
 // [NOVO 17/12, pedido do Marcus] Reajuste de despesa fixa por indicador (salario minimo, IPCA/IGP-M/INPC, % fixo).
 // Salva a REGRA (nao muda valor). O reajuste so acontece quando o Marcus aprova no card do Dashboard (CardReajustes).
+// [NOVO 17/12] Escolher documento no Drive do Marcus (navega por pastas ou procura pelo nome; so le os nomes).
+function SeletorDocumentoDrive({onEscolher,onFechar}){
+  const [dr,setDr]=useState(null);
+  const [q,setQ]=useState("");
+  const [load,setLoad]=useState(false);
+  const [erro,setErro]=useState("");
+  async function ir(pasta,busca){
+    setLoad(true);setErro("");
+    try{ const j=await api({action:"listarDrive",pasta:pasta||"root",q:busca||"",_bg:true}); setDr(j.drive); }
+    catch(e){ setErro(e.message); }
+    setLoad(false);
+  }
+  useEffect(()=>{ir("root","");},[]);
+  const dm=iso=>String(iso||"").slice(8,10)+"/"+String(iso||"").slice(5,7)+"/"+String(iso||"").slice(0,4);
+  const LIN={display:"flex",alignItems:"center",gap:10,minHeight:48,padding:"6px 12px",border:"none",borderBottom:"1px solid "+C.border,background:"#fff",width:"100%",textAlign:"left",fontFamily:"inherit",fontSize:14,color:C.text,cursor:"pointer"};
+  return <div style={{border:"1px solid "+C.border,borderRadius:12,background:C.surface,marginTop:8,overflow:"hidden"}}>
+    <div style={{display:"flex",gap:8,padding:10}}>
+      <input value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")ir("root",q.trim());}} placeholder="Procurar pelo nome (ex: acordo)" style={{flex:1,height:44,padding:"0 12px",borderRadius:12,border:"1px solid "+C.border,fontSize:16,fontFamily:"inherit"}}/>
+      <button type="button" onClick={()=>ir("root",q.trim())} style={{height:44,padding:"0 14px",borderRadius:12,border:"none",background:C.accent,color:"#fff",fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>Buscar</button>
+    </div>
+    {dr&&!dr.busca&&<div style={{padding:"0 12px 8px",fontSize:12,color:C.textMuted,display:"flex",alignItems:"center",gap:8}}>
+      {dr.atual.id!=="root"&&<button type="button" onClick={()=>ir(dr.atual.pai||"root","")} style={{border:"1px solid "+C.border,background:"#fff",borderRadius:8,height:32,padding:"0 10px",fontFamily:"inherit",cursor:"pointer",fontWeight:700}}>← Voltar</button>}
+      <span>📁 {dr.atual.nome}</span></div>}
+    {dr&&dr.busca&&<div style={{padding:"0 12px 8px",fontSize:12,color:C.textMuted,display:"flex",alignItems:"center",gap:8}}>
+      <button type="button" onClick={()=>{setQ("");ir("root","");}} style={{border:"1px solid "+C.border,background:"#fff",borderRadius:8,height:32,padding:"0 10px",fontFamily:"inherit",cursor:"pointer",fontWeight:700}}>← Pastas</button>
+      <span>Resultado para “{dr.busca}”</span></div>}
+    {load&&<div style={{padding:12,fontSize:13,color:C.textMuted}}>Carregando…</div>}
+    {erro&&<div style={{padding:12,fontSize:13,color:C.red}}>{erro}</div>}
+    {dr&&!load&&<div style={{maxHeight:300,overflowY:"auto"}}>
+      {dr.pastas.map(f=><button key={f.id} type="button" onClick={()=>ir(f.id,"")} style={LIN}><span>📁</span><span style={{flex:1}}>{f.nome}</span><span style={{color:C.textMuted}}>›</span></button>)}
+      {dr.arquivos.map(f=><button key={f.id} type="button" onClick={()=>onEscolher({url:f.url,nome:f.nome})} style={LIN}>
+        <span>📄</span><span style={{flex:1,minWidth:0}}><div style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{f.nome}</div>
+        <div style={{fontSize:11,color:C.textMuted}}>{dm(f.em)}{f.pasta?" · "+f.pasta:""}</div></span></button>)}
+      {!dr.pastas.length&&!dr.arquivos.length&&<div style={{padding:12,fontSize:13,color:C.textMuted}}>Nada aqui (só mostro PDF, imagem e documento).</div>}
+    </div>}
+    <div style={{padding:10}}><button type="button" onClick={onFechar} style={{height:40,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontFamily:"inherit",fontWeight:700,cursor:"pointer",color:C.textSub}}>Fechar</button></div>
+  </div>;
+}
 function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
   // modoNovo: usado no formulario de NOVA recorrencia -- nao salva sozinho, devolve a regra por onRegra e o valor calculado por onValor.
   item=item||{};
@@ -11378,6 +11416,8 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
   const [pct,setPct]=useState(rj0.pct!=null?String(rj0.pct).replace(".",","):"");
   const [teto,setTeto]=useState(rj0.teto!=null?String(rj0.teto).replace(".",","):"");
   const [docUrl,setDocUrl]=useState(rj0.docUrl||"");
+  const [docNome,setDocNome]=useState(rj0.docNome||"");
+  const [procurando,setProcurando]=useState(false);
   const [sm,setSm]=useState(null);
   const [load,setLoad]=useState(false);
   const [ok,setOk]=useState("");
@@ -11392,9 +11432,9 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
     const r={tipo};
     if(tipo==="SM") r.qtd=qtd;
     if(tipo==="INDICE"||tipo==="PCT"){r.ultimo=ultimo;r.mes=mes;r.dia=dia;r.teto=teto;if(tipo==="INDICE"){r.indice=indice;r.defasagem=def;}else r.pct=pct;}
-    if(docUrl.trim()) r.docUrl=docUrl.trim();
+    if(docUrl.trim()){r.docUrl=docUrl.trim();if(docNome)r.docNome=docNome;}
     return r;
-  },[tipo,qtd,ultimo,mes,dia,teto,indice,def,pct,docUrl]);
+  },[tipo,qtd,ultimo,mes,dia,teto,indice,def,pct,docUrl,docNome]);
   useEffect(()=>{ if(modoNovo&&onRegra) onRegra(regra); },[regra]);
   useEffect(()=>{
     if(!modoNovo||!onValor||tipo!=="SM"||!sm) return;
@@ -11418,7 +11458,7 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
         if(tipo==="INDICE"){reajuste.indice=indice;reajuste.defasagem=def;}
         else reajuste.pct=pct;
       }
-      if(docUrl.trim()) reajuste.docUrl=docUrl.trim();
+      if(docUrl.trim()){reajuste.docUrl=docUrl.trim();if(docNome)reajuste.docNome=docNome;}
       const r=await api({action:"salvarReajuste",descricao:item.desc,reajuste});
       onUpdate&&onUpdate(r);
       setOk(tipo==="NENHUM"?"Reajuste removido.":"Regra salva. Quando o valor mudar, aparece um aviso no Dashboard para você aprovar.");
@@ -11471,8 +11511,14 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
       </div>}
     </div>}
     {aberto&&<div style={{marginTop:10}}>
-      <div style={LAB}>Documento (link do Drive, opcional)</div>
-      <input type="url" value={docUrl} onChange={e=>setDocUrl(e.target.value)} placeholder="https://drive.google.com/…" style={INP}/>
+      <div style={LAB}>Documento (sentença, contrato) · opcional</div>
+      {docUrl&&<div style={{display:"flex",alignItems:"center",gap:8,background:C.borderLight,borderRadius:12,padding:"8px 12px",marginBottom:8}}>
+        <span>📄</span><a href={docUrl} target="_blank" rel="noreferrer" style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:C.accent,fontSize:14,fontWeight:700}}>{docNome||"Abrir documento"}</a>
+        <button type="button" aria-label="Remover documento" onClick={()=>{setDocUrl("");setDocNome("");}} style={{border:"none",background:"transparent",fontSize:18,color:C.textMuted,cursor:"pointer"}}>✕</button></div>}
+      <button type="button" onClick={()=>setProcurando(v=>!v)} style={{width:"100%",height:44,borderRadius:12,border:"1px solid "+C.border,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>{procurando?"Fechar busca":"📂 Procurar no Drive"}</button>
+      {procurando&&<SeletorDocumentoDrive onEscolher={d=>{setDocUrl(d.url);setDocNome(d.nome);setProcurando(false);}} onFechar={()=>setProcurando(false)}/>}
+      <div style={{...DICA,marginTop:8}}>Ou cole o link do arquivo:</div>
+      <input type="url" value={docUrl} onChange={e=>{setDocUrl(e.target.value);setDocNome("");}} placeholder="https://drive.google.com/…" style={{...INP,marginTop:4}}/>
     </div>}
     {!modoNovo&&(aberto||rj0.tipo)&&<button type="button" onClick={salvar} disabled={load} style={{marginTop:10,width:"100%",height:44,borderRadius:12,border:"1px solid "+C.accent,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>{load?"…":(tipo==="NENHUM"?"Remover reajuste":"Salvar regra de reajuste")}</button>}
     {ok&&<div style={{fontSize:12,color:C.green,marginTop:6}}>{ok}</div>}
@@ -15271,7 +15317,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261217.1245 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261217.1320 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15402,7 +15448,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261217.1245
+      // HTML v3.20261217.1320
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();

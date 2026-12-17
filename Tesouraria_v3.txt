@@ -1,4 +1,4 @@
-// VERSAO: v3.20261217.1020
+// VERSAO: v3.20261217.1300
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -209,6 +209,7 @@ function dispatch(p) {
     case "buscarCotacaoPapel":    return buscarCotacaoPapel(ss, p);
     case "reajustesPendentes":    return reajustesPendentes(ss, p);
     case "salvarReajuste":        return salvarReajuste(ss, p);
+    case "listarDrive":           return listarDrive(ss, p);
     case "aprovarReajuste":       return aprovarReajuste(ss, p);
     case "ajustarSaldoCofre":     return ajustarSaldoCofre(ss, p);
     case "salvarPrazosCofre":     return salvarPrazosCofre(ss, p);
@@ -436,7 +437,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261217.1020",
+    scriptVersion: "v3.20261217.1300",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -6535,6 +6536,51 @@ function reajustesPendentes(ss, p) {
     }
   });
   return { reajustes: { lista: lista, aguardando: aguardando, erros: erros, hoje: hoje, sm: smInfo } };
+}
+
+/**
+ * [NOVO 17/12, pedido do Marcus] Navegar/procurar no Drive do proprio Marcus para escolher o documento de um
+ * reajuste. So LE nomes (nao abre o conteudo). pasta="root" ou id; q = busca por nome em todo o Drive.
+ */
+function listarDrive(ss, p) {
+  var q = String(p.q || "").trim();
+  var pastaId = String(p.pasta || "root");
+  var tipoOk = function(m) {
+    return m === "application/pdf" || String(m).indexOf("image/") === 0 || m === "application/vnd.google-apps.document" ||
+      String(m).indexOf("wordprocessingml") >= 0 || m === "application/msword";
+  };
+  var arquivos = [], pastas = [], atual = { id: "root", nome: "Meu Drive", pai: "" };
+  var ficha = function(f) {
+    var pai = "";
+    try { var ps = f.getParents(); if (ps.hasNext()) pai = ps.next().getName(); } catch (e) {}
+    return { id: f.getId(), nome: f.getName(), url: f.getUrl(), pasta: pai,
+      em: Utilities.formatDate(f.getLastUpdated(), "America/Sao_Paulo", "yyyy-MM-dd") };
+  };
+  if (q) {
+    var esc = q.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    var it = DriveApp.searchFiles("title contains '" + esc + "' and trashed = false");
+    while (it.hasNext() && arquivos.length < 30) {
+      var f = it.next();
+      if (!tipoOk(f.getMimeType())) continue;
+      arquivos.push(ficha(f));
+    }
+  } else {
+    var pasta = pastaId === "root" ? DriveApp.getRootFolder() : DriveApp.getFolderById(pastaId);
+    var pai = "root";
+    if (pastaId !== "root") { var ps = pasta.getParents(); pai = ps.hasNext() ? ps.next().getId() : "root"; }
+    atual = { id: pastaId === "root" ? "root" : pasta.getId(), nome: pastaId === "root" ? "Meu Drive" : pasta.getName(), pai: pastaId === "root" ? "" : pai };
+    var fo = pasta.getFolders();
+    while (fo.hasNext() && pastas.length < 80) { var d = fo.next(); pastas.push({ id: d.getId(), nome: d.getName() }); }
+    var fi = pasta.getFiles();
+    while (fi.hasNext() && arquivos.length < 80) {
+      var g = fi.next();
+      if (!tipoOk(g.getMimeType())) continue;
+      arquivos.push(ficha(g));
+    }
+    pastas.sort(function(a, b) { return a.nome.toLowerCase() < b.nome.toLowerCase() ? -1 : 1; });
+    arquivos.sort(function(a, b) { return a.em < b.em ? 1 : -1; });
+  }
+  return { drive: { atual: atual, pastas: pastas, arquivos: arquivos, busca: q } };
 }
 
 /** Grava (ou remove, tipo NENHUM) a regra de reajuste no OBS da recorrencia. Nao muda valor. */
