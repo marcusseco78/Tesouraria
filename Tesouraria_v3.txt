@@ -1,4 +1,4 @@
-// VERSAO: v3.20261216.2300
+// VERSAO: v3.20261217.1020
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -207,6 +207,9 @@ function dispatch(p) {
     case "atualizarRendimentoCofre": return atualizarRendimentoCofre(ss, p);
     case "atualizarCarteiraCofre": return atualizarCarteiraCofre(ss, p);
     case "buscarCotacaoPapel":    return buscarCotacaoPapel(ss, p);
+    case "reajustesPendentes":    return reajustesPendentes(ss, p);
+    case "salvarReajuste":        return salvarReajuste(ss, p);
+    case "aprovarReajuste":       return aprovarReajuste(ss, p);
     case "ajustarSaldoCofre":     return ajustarSaldoCofre(ss, p);
     case "salvarPrazosCofre":     return salvarPrazosCofre(ss, p);
     case "classificarEnvelope":  return classificarEnvelope(ss, p);
@@ -433,7 +436,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261216.2300",
+    scriptVersion: "v3.20261217.1020",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -6420,6 +6423,216 @@ function buscarCotacaoPapel(ss, p) {
   const cotacao = _cotacaoGoogleFinance(ss, ticker);
   if (cotacao == null) throw new Error("Não achei cotação pra " + ticker + " (GOOGLEFINANCE não respondeu ou o ticker está errado).");
   return { ticker: ticker, cotacao: cotacao };
+}
+
+// ====================================================================
+// [NOVO 17/12, pedido do Marcus] REAJUSTE DE DESPESA FIXA POR INDICADOR (etapa 1).
+// Guardado no OBS da recorrencia: obs.reajuste = {tipo:"SM"|"INDICE"|"PCT", qtd, indice:"IPCA"|"INPC"|"IGPM",
+//   mes, dia, defasagem, ultimo, teto, pct, docUrl, docNome}. Nada e' alterado sozinho: o app calcula,
+//   o Marcus aprova (aprovarReajuste). Serie do Banco Central (SGS): codigos conferir na 1a execucao.
+// ====================================================================
+var _SGS_REAJ = { IPCA: 433, INPC: 188, IGPM: 189, SM: 1619 };
+
+function _mesISO(iso, n) { // primeiro dia do mes de iso deslocado n meses
+  var y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 + n;
+  y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+  return y + "-" + ("0" + (m + 1)).slice(-2) + "-01";
+}
+
+function _bcbSerie(chave, dIniISO, dFimISO) {
+  var cod = _SGS_REAJ[chave];
+  if (!cod) throw new Error("Indice desconhecido: " + chave);
+  var br = function(iso) { return iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4); };
+  var cache = CacheService.getScriptCache();
+  var ck = "bcb" + cod + "_" + dIniISO + "_" + dFimISO + "_" + _hojeISOBRT();
+  var c = cache.get(ck);
+  if (c) return JSON.parse(c);
+  var url = "https://api.bcb.gov.br/dados/serie/bcdata.sgs." + cod + "/dados?formato=json&dataInicial=" + br(dIniISO) + "&dataFinal=" + br(dFimISO);
+  var resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (resp.getResponseCode() !== 200) throw new Error("Banco Central nao respondeu (" + resp.getResponseCode() + ")");
+  var arr = JSON.parse(resp.getContentText()).map(function(o) {
+    var p = String(o.data).split("/");
+    return { data: p[2] + "-" + p[1] + "-" + p[0], valor: Number(String(o.valor).replace(",", ".")) };
+  });
+  try { cache.put(ck, JSON.stringify(arr), 21600); } catch (e) {}
+  return arr;
+}
+
+function _lerRecorrenciasReaj(ss) {
+  var sh = findSheet(ss, "RECORRENCIAS");
+  var last = sh.getLastRow();
+  if (last < 4) return { sh: sh, rows: [] };
+  return { sh: sh, rows: sh.getRange(4, 1, last - 3, 15).getValues() };
+}
+
+/** Lista o que esta pronto para aprovar (lista), o que aguarda indice (aguardando) e erros. So le. */
+function reajustesPendentes(ss, p) {
+  var rec = _lerRecorrenciasReaj(ss);
+  var hoje = _hojeISOBRT();
+  var lista = [], aguardando = [], erros = [];
+  var smInfo = null; // salario minimo vigente (a tela de configurar usa pra converter valor em quantidade de salarios)
+  try { _bcbSerie("SM", _mesISO(hoje, -14), hoje).forEach(function(o) { if (o.data <= hoje && o.valor > 500 && o.valor < 50000) smInfo = { valor: o.valor, data: o.data }; }); } catch (e) {}
+  rec.rows.forEach(function(r) {
+    if (String(r[6] || "").toUpperCase() === "N") return;
+    var obs = {};
+    try { obs = JSON.parse(String(r[8] || "{}")); } catch (e) {}
+    var rj = obs.reajuste;
+    if (!rj || !rj.tipo || rj.tipo === "NENHUM") return;
+    if (String(r[9] || "FLUXO").toUpperCase() !== "FLUXO") return; // so despesa de conta
+    var atual = Number(r[1]) || 0, sinal = atual < 0 ? -1 : 1;
+    var item = { descricao: String(r[0]), tipo: rj.tipo, valorAtual: atual };
+    try {
+      if (rj.tipo === "SM") {
+        var ser = _bcbSerie("SM", _mesISO(hoje, -14), hoje);
+        var vig = null;
+        ser.forEach(function(o) { if (o.data <= hoje) vig = o; });
+        if (!vig || vig.valor < 500 || vig.valor > 50000) throw new Error("Nao achei o salario minimo vigente");
+        item.indiceNome = "Salario minimo";
+        item.indiceValor = vig.valor;
+        item.detalhe = String(rj.qtd).replace(".", ",") + " salarios x R$ " + vig.valor.toFixed(2).replace(".", ",");
+        item.valorNovo = _round2(Math.abs(Number(rj.qtd) || 0) * vig.valor) * sinal;
+        item.aPartirDe = hoje;
+        if (Math.abs(item.valorNovo - atual) >= 0.01) lista.push(item);
+        return;
+      }
+      var ult = String(rj.ultimo || "").slice(0, 10);
+      if (!ult) throw new Error("Falta a data do ultimo reajuste");
+      var mes = parseInt(rj.mes) || 1, dia = parseInt(rj.dia) || 1;
+      var ano = +ult.slice(0, 4);
+      var pad = function(n) { return ("0" + n).slice(-2); };
+      var aniv = ano + "-" + pad(mes) + "-" + pad(dia);
+      while (aniv <= ult) { ano++; aniv = ano + "-" + pad(mes) + "-" + pad(dia); }
+      item.aniversario = aniv;
+      item.aPartirDe = aniv;
+      var antes = _mesISO(aniv, -2); // so mostra perto do aniversario (~2 meses antes)
+      if (hoje < antes) return;
+      var pct;
+      if (rj.tipo === "PCT") {
+        pct = Number(rj.pct) || 0;
+        item.indiceNome = "Percentual fixo";
+      } else {
+        var chave = String(rj.indice || "IPCA").toUpperCase();
+        var def = rj.defasagem === undefined || rj.defasagem === "" ? 1 : parseInt(rj.defasagem) || 0;
+        var fim = _mesISO(aniv, -def);          // mes final do acumulado (primeiro dia)
+        var ini = _mesISO(fim, -11);
+        var serie = _bcbSerie(chave, ini, fim);
+        var dentro = serie.filter(function(o) { return o.data.slice(0, 7) >= ini.slice(0, 7) && o.data.slice(0, 7) <= fim.slice(0, 7); });
+        if (dentro.length < 12) {
+          aguardando.push({ descricao: item.descricao, indice: chave, aniversario: aniv, mesFinal: fim.slice(0, 7), tem: dentro.length });
+          return;
+        }
+        var acc = 1;
+        dentro.forEach(function(o) { acc *= (1 + o.valor / 100); });
+        pct = _round2((acc - 1) * 100);
+        item.indiceNome = chave + " acumulado 12 meses (ate " + fim.slice(5, 7) + "/" + fim.slice(0, 4) + ")";
+      }
+      if (Number(rj.teto) > 0 && pct > Number(rj.teto)) { pct = Number(rj.teto); item.limitadoPeloTeto = true; }
+      item.pct = pct;
+      item.valorNovo = _round2(Math.abs(atual) * (1 + pct / 100)) * sinal;
+      lista.push(item);
+    } catch (e) {
+      erros.push({ descricao: item.descricao, tipo: rj.tipo, erro: e.message, aniversario: item.aniversario || "", aPartirDe: item.aPartirDe || "" });
+    }
+  });
+  return { reajustes: { lista: lista, aguardando: aguardando, erros: erros, hoje: hoje, sm: smInfo } };
+}
+
+/** Grava (ou remove, tipo NENHUM) a regra de reajuste no OBS da recorrencia. Nao muda valor. */
+function salvarReajuste(ss, p) {
+  var rec = _lerRecorrenciasReaj(ss);
+  var desc = String(p.descricao || "").toUpperCase();
+  var idx = _acharLinhaRecorrenciaPorNome(rec.rows, desc);
+  if (idx === -1) throw new Error("Item nao encontrado em RECORRENCIAS: " + p.descricao);
+  var obs = {};
+  try { obs = JSON.parse(String(rec.rows[idx][8] || "{}")); } catch (e) {}
+  var rj = p.reajuste || {};
+  var tipo = String(rj.tipo || "NENHUM").toUpperCase();
+  if (["NENHUM", "SM", "INDICE", "PCT"].indexOf(tipo) === -1) throw new Error("Tipo de reajuste invalido.");
+  if (tipo === "NENHUM") {
+    delete obs.reajuste;
+  } else {
+    var novo = { tipo: tipo };
+    var hist = obs.reajuste && obs.reajuste.hist ? obs.reajuste.hist : [];
+    if (tipo === "SM") {
+      var q = Number(String(rj.qtd).replace(",", "."));
+      if (!(q > 0 && q < 1000)) throw new Error("Informe a quantidade de salarios minimos.");
+      novo.qtd = q;
+    } else {
+      var ult = String(rj.ultimo || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ult)) throw new Error("Informe a data do ultimo reajuste.");
+      novo.ultimo = ult;
+      novo.mes = Math.min(12, Math.max(1, parseInt(rj.mes) || 1));
+      novo.dia = Math.min(28, Math.max(1, parseInt(rj.dia) || 1));
+      if (tipo === "INDICE") {
+        var ind = String(rj.indice || "IPCA").toUpperCase();
+        if (["IPCA", "INPC", "IGPM"].indexOf(ind) === -1) throw new Error("Indice invalido.");
+        novo.indice = ind;
+        novo.defasagem = Math.min(3, Math.max(0, rj.defasagem === undefined || rj.defasagem === "" ? 1 : parseInt(rj.defasagem) || 0));
+      } else {
+        var pc = Number(String(rj.pct).replace(",", "."));
+        if (!(pc > 0 && pc < 100)) throw new Error("Informe o percentual do reajuste.");
+        novo.pct = pc;
+      }
+      var teto = Number(String(rj.teto === undefined ? "" : rj.teto).replace(",", "."));
+      if (teto > 0) novo.teto = teto;
+    }
+    if (rj.docUrl && /^https?:\/\//i.test(String(rj.docUrl))) novo.docUrl = String(rj.docUrl).slice(0, 500);
+    if (rj.docNome) novo.docNome = String(rj.docNome).slice(0, 80);
+    if (hist.length) novo.hist = hist;
+    obs.reajuste = novo;
+  }
+  rec.sh.getRange(idx + 4, 9).setValue(JSON.stringify(obs));
+  SpreadsheetApp.flush();
+  return getData(ss);
+}
+
+/** Aprova um reajuste: grava o valor novo na recorrencia e nos PROGRAMADOS a partir da data (EXECUTADO nunca muda). */
+function aprovarReajuste(ss, p) {
+  var rec = _lerRecorrenciasReaj(ss);
+  var desc = String(p.descricao || "").toUpperCase();
+  var idx = _acharLinhaRecorrenciaPorNome(rec.rows, desc);
+  if (idx === -1) throw new Error("Item nao encontrado em RECORRENCIAS: " + p.descricao);
+  if (String(rec.rows[idx][9] || "FLUXO").toUpperCase() !== "FLUXO") throw new Error("Reajuste so vale para despesa de conta.");
+  var atual = Number(rec.rows[idx][1]) || 0, sinal = atual < 0 ? -1 : 1;
+  var valorNovo;
+  if (p.pctManual !== undefined && p.pctManual !== "") {
+    var pm = Number(String(p.pctManual).replace(",", "."));
+    if (!(pm > -50 && pm < 100)) throw new Error("Percentual invalido.");
+    valorNovo = _round2(Math.abs(atual) * (1 + pm / 100)) * sinal;
+  } else {
+    valorNovo = Number(p.valorNovo);
+    if (!isFinite(valorNovo) || valorNovo === 0) throw new Error("Valor novo invalido.");
+    if ((valorNovo < 0 ? -1 : 1) !== sinal) valorNovo = Math.abs(valorNovo) * sinal;
+  }
+  var aPartirDe = String(p.aPartirDe || _hojeISOBRT()).slice(0, 10);
+  var obs = {};
+  try { obs = JSON.parse(String(rec.rows[idx][8] || "{}")); } catch (e) {}
+  var rj = obs.reajuste || {};
+  rj.hist = (rj.hist || []).concat([{ em: _hojeISOBRT(), de: atual, para: valorNovo, aPartirDe: aPartirDe, pct: p.pct !== undefined ? p.pct : null }]).slice(-8);
+  if (rj.tipo === "INDICE" || rj.tipo === "PCT") rj.ultimo = String(p.aniversario || aPartirDe).slice(0, 10);
+  obs.reajuste = rj;
+  rec.sh.getRange(idx + 4, 2).setValue(valorNovo);
+  rec.sh.getRange(idx + 4, 9).setValue(JSON.stringify(obs));
+
+  var shFluxo = ss.getSheetByName("FLUXO");
+  var lastF = shFluxo.getLastRow();
+  var n = 0;
+  if (lastF >= FLUXO_START) {
+    var fRows = shFluxo.getRange(FLUXO_START, 1, lastF - FLUXO_START + 1, 7).getValues();
+    fRows.forEach(function(fr, i) {
+      var d = fr[0];
+      if (!(d instanceof Date)) return;
+      if (String(fr[6]) !== "PROGRAMADO") return;               // EXECUTADO e' fato historico
+      if (String(fr[1]).toUpperCase().trim() !== desc) return;   // mesma descricao, exata
+      if (Utilities.formatDate(d, "America/Sao_Paulo", "yyyy-MM-dd") < aPartirDe) return;
+      shFluxo.getRange(FLUXO_START + i, COL.VALOR).setValue(valorNovo);
+      n++;
+    });
+  }
+  SpreadsheetApp.flush();
+  var out = getData(ss);
+  out._reajusteAplicado = { descricao: p.descricao, de: atual, para: valorNovo, lancamentos: n };
+  return out;
 }
 
 /**

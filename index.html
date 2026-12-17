@@ -2045,6 +2045,7 @@ function Dashboard({data,onUpdate,estouro,onIrPara}){
       </div>}
     </div>
     <CardNotificacoes data={data} onUpdate={onUpdate}/>
+    <CardReajustes data={data} onUpdate={onUpdate}/>
     <CardDCP dcpResumo={dcpResumo}/>
     <CardBalancoCiclo data={data}/>
     <button onClick={()=>setMaisAberto(v=>!v)} style={{width:"100%",minHeight:48,borderRadius:16,border:"1px solid "+C.border,background:C.surface,color:C.accent,fontWeight:800,fontSize:14,cursor:"pointer",fontFamily:"inherit"}}>{maisAberto?"Mais ▴":"Mais: impostos, orçamento e saldo projetado ▾"}</button>
@@ -10983,7 +10984,7 @@ function Conversar({data,onUpdate,initTxt,onInitDone,msgs,setMsgs}){
 
 
 // ── RECORRÊNCIAS ──────────────────────────────────────────────────────────────
-function SecaoRecorrencias({titulo,totalEquiv,resumo,pctTotal,itemExtra,modoNovo,lista,cor,bg,edit,setEdit,abrir,fmtDia,ehCartao,neg,setNeg,val,setVal,dia,setDia,diaTipoEdit,setDiaTipoEdit,diaNEdit,setDiaNEdit,tolerancia,setTolerancia,alias,setAlias,envelopePadrao,setEnvelopePadrao,destinoEdit,setDestinoEdit,regerar,load,salvar,apagar,data,formaEdit,setFormaEdit,intervaloSemanasEdit,setIntervaloSemanasEdit,dataAncoraSemanaEdit,setDataAncoraSemanaEdit,nomeEdit,setNomeEdit}){
+function SecaoRecorrencias({onUpdate,titulo,totalEquiv,resumo,pctTotal,itemExtra,modoNovo,lista,cor,bg,edit,setEdit,abrir,fmtDia,ehCartao,neg,setNeg,val,setVal,dia,setDia,diaTipoEdit,setDiaTipoEdit,diaNEdit,setDiaNEdit,tolerancia,setTolerancia,alias,setAlias,envelopePadrao,setEnvelopePadrao,destinoEdit,setDestinoEdit,regerar,load,salvar,apagar,data,formaEdit,setFormaEdit,intervaloSemanasEdit,setIntervaloSemanasEdit,dataAncoraSemanaEdit,setDataAncoraSemanaEdit,nomeEdit,setNomeEdit}){
   // [CORRIGIDO 11/08] Faltava esta linha -- SecaoRecorrencias usava
   // contasAtivasRecEdit (pra montar o seletor de conta no painel de edicao)
   // sem nunca declarar nem receber como prop. So disparava quando havia
@@ -11165,6 +11166,7 @@ function SecaoRecorrencias({titulo,totalEquiv,resumo,pctTotal,itemExtra,modoNovo
           </div>
           <div style={DICA}>Toda ocorrência futura já nasce marcada nesse envelope. Ao salvar, também aplica retroativo em tudo que já existe (inclusive já pago/executado).</div>
         </div>}
+        <BlocoReajuste item={item} onUpdate={onUpdate}/>
         <button type="button" onClick={()=>setAvancado(v=>!v)}
           style={{width:"100%",minHeight:44,borderRadius:12,border:"1px solid "+C.border,background:C.surface,color:C.textSub,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",display:"flex",justifyContent:"space-between",alignItems:"center",padding:"0 14px",marginBottom:avancado?10:14}}>
           <span>Avançado <span style={{fontWeight:500,color:C.textMuted}}>· tolerância e apelidos no banco</span></span><span>{avancado?"▲":"▼"}</span>
@@ -11358,6 +11360,162 @@ function PadronizarNomes({itens,onUpdate,onFechar}){
       <button disabled={load} onClick={onFechar} style={{minHeight:48,padding:"0 16px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontSize:14,fontWeight:700,fontFamily:"inherit",cursor:"pointer"}}>Fechar</button>
     </div>
   </div>;
+}
+// [NOVO 17/12, pedido do Marcus] Reajuste de despesa fixa por indicador (salario minimo, IPCA/IGP-M/INPC, % fixo).
+// Salva a REGRA (nao muda valor). O reajuste so acontece quando o Marcus aprova no card do Dashboard (CardReajustes).
+function BlocoReajuste({item,onUpdate}){
+  let rj0={};try{rj0=(JSON.parse(item.obs||"{}")||{}).reajuste||{};}catch(e){}
+  const [tipo,setTipo]=useState(rj0.tipo||"NENHUM");
+  const [qtd,setQtd]=useState(rj0.qtd!=null?String(rj0.qtd).replace(".",","):"");
+  const [valorRef,setValorRef]=useState("");
+  const [indice,setIndice]=useState(rj0.indice||"IPCA");
+  const [mes,setMes]=useState(String(rj0.mes||3));
+  const [dia,setDia]=useState(String(rj0.dia||1));
+  const [def,setDef]=useState(rj0.defasagem!=null?String(rj0.defasagem):"1");
+  const [ultimo,setUltimo]=useState(rj0.ultimo||"");
+  const [pct,setPct]=useState(rj0.pct!=null?String(rj0.pct).replace(".",","):"");
+  const [teto,setTeto]=useState(rj0.teto!=null?String(rj0.teto).replace(".",","):"");
+  const [docUrl,setDocUrl]=useState(rj0.docUrl||"");
+  const [sm,setSm]=useState(null);
+  const [load,setLoad]=useState(false);
+  const [ok,setOk]=useState("");
+  const aberto=tipo!=="NENHUM";
+  useEffect(()=>{
+    if(tipo!=="SM"||sm) return;
+    let vivo=true;
+    api({action:"reajustesPendentes",_bg:true}).then(r=>{if(vivo&&r.reajustes&&r.reajustes.sm)setSm(r.reajustes.sm);}).catch(()=>{});
+    return ()=>{vivo=false;};
+  },[tipo]);
+  if(item.destino&&String(item.destino).toUpperCase()!=="FLUXO") return null; // so despesa de conta
+  const LAB={fontSize:11,fontWeight:700,color:C.textMuted,textTransform:"uppercase",letterSpacing:".06em",marginBottom:6};
+  const INP={width:"100%",boxSizing:"border-box",height:48,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,fontSize:16,fontFamily:"inherit",background:"#fff",color:C.text};
+  const PIL=a=>({minHeight:40,padding:"0 14px",borderRadius:20,fontSize:13,fontWeight:700,border:"1px solid "+(a?C.accent:C.border),background:a?C.accent:C.surface,color:a?"#fff":C.textSub,cursor:"pointer",fontFamily:"inherit"});
+  const DICA={fontSize:11,color:C.textMuted,marginTop:6,lineHeight:1.4};
+  const MESES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+  const qtdNum=Number(String(qtd).replace(",","."));
+  async function salvar(){
+    setLoad(true);setOk("");
+    try{
+      const reajuste={tipo};
+      if(tipo==="SM") reajuste.qtd=qtd;
+      if(tipo==="INDICE"||tipo==="PCT"){
+        reajuste.ultimo=ultimo;reajuste.mes=mes;reajuste.dia=dia;reajuste.teto=teto;
+        if(tipo==="INDICE"){reajuste.indice=indice;reajuste.defasagem=def;}
+        else reajuste.pct=pct;
+      }
+      if(docUrl.trim()) reajuste.docUrl=docUrl.trim();
+      const r=await api({action:"salvarReajuste",descricao:item.desc,reajuste});
+      onUpdate&&onUpdate(r);
+      setOk(tipo==="NENHUM"?"Reajuste removido.":"Regra salva. Quando o valor mudar, aparece um aviso no Dashboard para você aprovar.");
+    }catch(e){alert(e.message);}
+    setLoad(false);
+  }
+  return <div style={{marginBottom:14}}>
+    <div style={LAB}>Reajuste automático</div>
+    <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+      {[["NENHUM","Nenhum"],["SM","Salário mínimo"],["INDICE","Índice"],["PCT","% fixo"]].map(([k,t])=>
+        <button key={k} type="button" onClick={()=>{setTipo(k);setOk("");}} style={PIL(tipo===k)}>{t}</button>)}
+    </div>
+    {tipo==="SM"&&<div style={{marginTop:10}}>
+      <div style={LAB}>Quantidade de salários mínimos</div>
+      <input type="text" inputMode="decimal" value={qtd} onChange={e=>setQtd(e.target.value.replace(/[^0-9,\.]/g,""))} placeholder="ex: 5,30" style={INP}/>
+      <div style={DICA}>{sm?("Salário mínimo vigente: R$ "+sm.valor.toLocaleString("pt-BR",{minimumFractionDigits:2})+(qtdNum>0?(" · valor = R$ "+(Math.round(qtdNum*sm.valor*100)/100).toLocaleString("pt-BR",{minimumFractionDigits:2})):"")):"Consultando o salário mínimo vigente…"}</div>
+      {sm&&<div style={{marginTop:8}}>
+        <div style={LAB}>Ou digite o valor e eu calculo as vezes</div>
+        <input type="text" inputMode="decimal" value={valorRef} onChange={e=>{const v=e.target.value.replace(/[^0-9,\.]/g,"");setValorRef(v);const n=numBR(v);if(n>0)setQtd((Math.round(n/sm.valor*10000)/10000).toString().replace(".",","));}} placeholder="ex: 8.593,00" style={INP}/>
+        <div style={DICA}>Se não der um número redondo, confira com o contrato ou a sentença antes de salvar.</div>
+      </div>}
+    </div>}
+    {(tipo==="INDICE"||tipo==="PCT")&&<div style={{marginTop:10}}>
+      {tipo==="INDICE"&&<div style={{marginBottom:10}}>
+        <div style={LAB}>Índice</div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{["IPCA","IGPM","INPC"].map(k=><button key={k} type="button" onClick={()=>setIndice(k)} style={PIL(indice===k)}>{k==="IGPM"?"IGP-M":k}</button>)}</div>
+      </div>}
+      {tipo==="PCT"&&<div style={{marginBottom:10}}>
+        <div style={LAB}>Percentual do reajuste (%)</div>
+        <input type="text" inputMode="decimal" value={pct} onChange={e=>setPct(e.target.value.replace(/[^0-9,\.]/g,""))} placeholder="ex: 5" style={INP}/>
+      </div>}
+      <div style={LAB}>Aniversário (todo ano)</div>
+      <div style={{display:"flex",gap:8,marginBottom:10}}>
+        <select value={dia} onChange={e=>setDia(e.target.value)} style={{...INP,flex:1,background:C.surface}}>{Array.from({length:28},(_,i)=><option key={i+1} value={String(i+1)}>dia {i+1}</option>)}</select>
+        <select value={mes} onChange={e=>setMes(e.target.value)} style={{...INP,flex:1,background:C.surface}}>{MESES.map((m,i)=><option key={i+1} value={String(i+1)}>{m}</option>)}</select>
+      </div>
+      <div style={LAB}>Data do último reajuste</div>
+      <input type="date" value={ultimo} onChange={e=>setUltimo(e.target.value)} style={INP}/>
+      <div style={DICA}>O próximo aniversário é contado a partir dessa data.</div>
+      {tipo==="INDICE"&&<div style={{marginTop:10}}>
+        <div style={LAB}>Acumulado de 12 meses terminando</div>
+        <select value={def} onChange={e=>setDef(e.target.value)} style={{...INP,background:C.surface}}>
+          <option value="0">no mês do aniversário</option><option value="1">1 mês antes do aniversário</option><option value="2">2 meses antes</option><option value="3">3 meses antes</option>
+        </select>
+        <div style={DICA}>Depende do contrato. O mais comum é 1 mês antes.</div>
+      </div>}
+      {tipo==="INDICE"&&<div style={{marginTop:10}}>
+        <div style={LAB}>Teto do reajuste em % (opcional)</div>
+        <input type="text" inputMode="decimal" value={teto} onChange={e=>setTeto(e.target.value.replace(/[^0-9,\.]/g,""))} placeholder="sem teto" style={INP}/>
+      </div>}
+    </div>}
+    {aberto&&<div style={{marginTop:10}}>
+      <div style={LAB}>Documento (link do Drive, opcional)</div>
+      <input type="url" value={docUrl} onChange={e=>setDocUrl(e.target.value)} placeholder="https://drive.google.com/…" style={INP}/>
+    </div>}
+    {(aberto||rj0.tipo)&&<button type="button" onClick={salvar} disabled={load} style={{marginTop:10,width:"100%",height:44,borderRadius:12,border:"1px solid "+C.accent,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>{load?"…":(tipo==="NENHUM"?"Remover reajuste":"Salvar regra de reajuste")}</button>}
+    {ok&&<div style={{fontSize:12,color:C.green,marginTop:6}}>{ok}</div>}
+    <div style={DICA}>O app nunca muda o valor sozinho: ele calcula e pede a sua aprovação no Dashboard.</div>
+  </div>;
+}
+// Card do Dashboard: reajustes prontos para aprovar.
+function CardReajustes({data,onUpdate}){
+  const [r,setR]=useState(null);
+  const [load,setLoad]=useState("");
+  const [pctMan,setPctMan]=useState({});
+  const [dep,setDep]=useState({});
+  const [msg,setMsg]=useState("");
+  const temRegra=(data.recorr||[]).some(x=>{try{const o=JSON.parse(x[8]||"{}");return o.reajuste&&o.reajuste.tipo&&o.reajuste.tipo!=="NENHUM";}catch(e){return false;}});
+  const chave=(data.recorr||[]).map(x=>x[0]+"|"+x[1]).join(",");
+  useEffect(()=>{
+    if(!temRegra){setR(null);return;}
+    let vivo=true;
+    api({action:"reajustesPendentes",_bg:true}).then(j=>{if(vivo)setR(j.reajustes||null);}).catch(()=>{});
+    return ()=>{vivo=false;};
+  },[temRegra,chave]);
+  if(!temRegra||!r) return null;
+  const lista=(r.lista||[]).filter(x=>!dep[x.descricao]),erros=(r.erros||[]).filter(x=>!dep[x.descricao]);
+  if(!lista.length&&!erros.length&&!msg) return null;
+  const dm=iso=>String(iso||"").slice(8,10)+"/"+String(iso||"").slice(5,7);
+  async function aprovar(x,pctManual){
+    setLoad(x.descricao);setMsg("");
+    try{
+      const j=await api(pctManual!=null?{action:"aprovarReajuste",descricao:x.descricao,pctManual,aPartirDe:x.aPartirDe,aniversario:x.aniversario,pct:Number(String(pctManual).replace(",","."))}
+        :{action:"aprovarReajuste",descricao:x.descricao,valorNovo:x.valorNovo,aPartirDe:x.aPartirDe,aniversario:x.aniversario,pct:x.pct});
+      onUpdate&&onUpdate(j);
+      const ap=j._reajusteAplicado;
+      setMsg(ap?("Reajustado: "+x.descricao+" · "+ap.lancamentos+" lançamento"+(ap.lancamentos===1?"":"s")+" futuro"+(ap.lancamentos===1?"":"s")+" atualizado"+(ap.lancamentos===1?"":"s")+"."):"Reajuste aplicado.");
+    }catch(e){alert(e.message);}
+    setLoad("");
+  }
+  const BT=(p)=>({height:44,padding:"0 16px",borderRadius:12,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer",border:p?"none":"1px solid "+C.border,background:p?C.accent:"#fff",color:p?"#fff":C.textSub});
+  return <Card style={{marginBottom:12}}>
+    <div style={{fontSize:11,fontWeight:700,color:C.textMuted,textTransform:"uppercase",letterSpacing:".06em",marginBottom:8}}>Reajustes para aprovar</div>
+    {msg&&<div style={{fontSize:13,color:C.green,fontWeight:700,marginBottom:8}}>{msg}</div>}
+    {lista.map(x=><div key={x.descricao} style={{background:"#FEF9C3",borderRadius:12,padding:"12px 14px",marginBottom:8,color:"#713F12"}}>
+      <div style={{fontWeight:800,fontSize:14}}>{x.descricao}</div>
+      <div style={{fontSize:13,marginTop:4}}>{fmt(Math.abs(x.valorAtual))} → <b>{fmt(Math.abs(x.valorNovo))}</b>{x.pct!=null?" ("+(x.pct>=0?"+":"")+String(x.pct).replace(".",",")+"%)":""}</div>
+      <div style={{fontSize:12,marginTop:2}}>{x.detalhe||x.indiceNome}{x.limitadoPeloTeto?" · limitado pelo teto":""} · a partir de {dm(x.aPartirDe)}</div>
+      <div style={{display:"flex",gap:8,marginTop:10}}>
+        <button disabled={!!load} onClick={()=>aprovar(x)} style={BT(true)}>{load===x.descricao?"…":"Aprovar"}</button>
+        <button disabled={!!load} onClick={()=>setDep(d=>({...d,[x.descricao]:1}))} style={BT(false)}>Depois</button>
+      </div>
+    </div>)}
+    {erros.map(x=><div key={x.descricao} style={{background:C.redLight,borderRadius:12,padding:"12px 14px",marginBottom:8,color:C.red}}>
+      <div style={{fontWeight:800,fontSize:14}}>{x.descricao}</div>
+      <div style={{fontSize:12,marginTop:4}}>Não consegui calcular: {x.erro}.</div>
+      {x.tipo!=="SM"&&x.aniversario&&<div style={{display:"flex",gap:8,marginTop:8}}>
+        <input type="text" inputMode="decimal" value={pctMan[x.descricao]||""} onChange={e=>setPctMan(m=>({...m,[x.descricao]:e.target.value.replace(/[^0-9,\.]/g,"")}))} placeholder="% do índice" style={{flex:1,height:44,padding:"0 12px",borderRadius:12,border:"1px solid "+C.border,fontSize:16,fontFamily:"inherit"}}/>
+        <button disabled={!!load||!pctMan[x.descricao]} onClick={()=>aprovar(x,pctMan[x.descricao])} style={BT(true)}>Aplicar</button>
+      </div>}
+    </div>)}
+  </Card>;
 }
 function Recorrencias({data,onUpdate}){
   const [edit,setEdit]=useState(null);
@@ -11777,7 +11935,7 @@ function Recorrencias({data,onUpdate}){
   gruposEnv.forEach(g=>{g.lista.sort(sortDia);g.total=somaEquiv(g.lista);});
   const gruposEnvComItens=gruposEnv.filter(g=>g.lista.length);
   const totalGeralEnv=somaEquiv(debitosTodos);
-  const propsBase={edit,setEdit,abrir,fmtDia,ehCartao,neg,setNeg,val,setVal,dia,setDia,diaTipoEdit,setDiaTipoEdit,diaNEdit,setDiaNEdit,tolerancia,setTolerancia,alias,setAlias,envelopePadrao,setEnvelopePadrao,destinoEdit,setDestinoEdit,regerar,load,salvar,nomeEdit,setNomeEdit,apagar,data,formaEdit,setFormaEdit,intervaloSemanasEdit,setIntervaloSemanasEdit,dataAncoraSemanaEdit,setDataAncoraSemanaEdit};
+  const propsBase={onUpdate,edit,setEdit,abrir,fmtDia,ehCartao,neg,setNeg,val,setVal,dia,setDia,diaTipoEdit,setDiaTipoEdit,diaNEdit,setDiaNEdit,tolerancia,setTolerancia,alias,setAlias,envelopePadrao,setEnvelopePadrao,destinoEdit,setDestinoEdit,regerar,load,salvar,nomeEdit,setNomeEdit,apagar,data,formaEdit,setFormaEdit,intervaloSemanasEdit,setIntervaloSemanasEdit,dataAncoraSemanaEdit,setDataAncoraSemanaEdit};
   const nomeEnvDe=r=>{const e=envCadastro.find(x=>x.id===r.envelopePadrao);return e?(e.nome||"(sem nome)"):null;};
   const ehPeriodico=r=>!!periodicidadeInfo(r.obs)||(ehSemanal(r)&&!ehCartao(r)&&(r.intervaloSemanas||1)>1);
   // Por vencimento: "Toda semana" primeiro, depois Dia 1..31, depois dia util / ultimo util. Soma so mensais e semanais (todo semana).
@@ -15090,7 +15248,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261216.2310 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261217.1030 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15221,7 +15379,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261216.2310
+      // HTML v3.20261217.1030
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
