@@ -11401,8 +11401,8 @@ function SeletorDocumentoDrive({onEscolher,onFechar}){
     <div style={{padding:10}}><button type="button" onClick={onFechar} style={{height:40,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontFamily:"inherit",fontWeight:700,cursor:"pointer",color:C.textSub}}>Fechar</button></div>
   </div>;
 }
-function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
-  // modoNovo: usado no formulario de NOVA recorrencia -- nao salva sozinho, devolve a regra por onRegra e o valor calculado por onValor.
+function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor,onDia}){
+  // modoNovo: formulario de NOVA recorrencia -- nao salva sozinho; devolve a regra (onRegra), o valor (onValor) e o dia (onDia).
   item=item||{};
   let rj0={};try{rj0=(JSON.parse(item.obs||"{}")||{}).reajuste||{};}catch(e){}
   const [tipo,setTipo]=useState(rj0.tipo||"NENHUM");
@@ -11419,28 +11419,14 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
   const [docNome,setDocNome]=useState(rj0.docNome||"");
   const [procurando,setProcurando]=useState(false);
   const [enviando,setEnviando]=useState(false);
-  const arqRef=useRef(null);
-  function enviarArquivo(e){
-    const f=e.target.files&&e.target.files[0];
-    e.target.value="";
-    if(!f) return;
-    if(f.size>8*1024*1024){alert("Arquivo grande demais (limite de 8 MB).");return;}
-    setEnviando(true);
-    const rd=new FileReader();
-    rd.onerror=()=>{setEnviando(false);alert("Não consegui ler o arquivo.");};
-    rd.onload=async()=>{
-      try{
-        const b64=String(rd.result).split(",")[1]||"";
-        const j=await api({action:"enviarDocumentoDrive",nome:f.name,mime:f.type||"application/octet-stream",base64:b64});
-        setDocUrl(j.doc.url);setDocNome(j.doc.nome);
-      }catch(err){alert(err.message);}
-      setEnviando(false);
-    };
-    rd.readAsDataURL(f);
-  }
+  const [avisoIA,setAvisoIA]=useState(false);   // painel de aviso de privacidade antes de ler com o Gemini
+  const [lendo,setLendo]=useState(false);
+  const [leitura,setLeitura]=useState(null);
+  const [marcados,setMarcados]=useState({});
   const [sm,setSm]=useState(null);
   const [load,setLoad]=useState(false);
   const [ok,setOk]=useState("");
+  const arqRef=useRef(null);
   const aberto=tipo!=="NENHUM";
   useEffect(()=>{
     if(tipo!=="SM"||sm) return;
@@ -11465,28 +11451,121 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
   const LAB={fontSize:11,fontWeight:700,color:C.textMuted,textTransform:"uppercase",letterSpacing:".06em",marginBottom:6};
   const INP={width:"100%",boxSizing:"border-box",height:48,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,fontSize:16,fontFamily:"inherit",background:"#fff",color:C.text};
   const PIL=a=>({minHeight:40,padding:"0 14px",borderRadius:20,fontSize:13,fontWeight:700,border:"1px solid "+(a?C.accent:C.border),background:a?C.accent:C.surface,color:a?"#fff":C.textSub,cursor:"pointer",fontFamily:"inherit"});
+  const BTN={width:"100%",height:44,borderRadius:12,border:"1px solid "+C.border,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer"};
   const DICA={fontSize:11,color:C.textMuted,marginTop:6,lineHeight:1.4};
   const MESES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
   const qtdNum=Number(String(qtd).replace(",","."));
+  const fmtN=v=>String(v).replace(".",",");
   async function salvar(){
     setLoad(true);setOk("");
     try{
-      const reajuste={tipo};
-      if(tipo==="SM") reajuste.qtd=qtd;
-      if(tipo==="INDICE"||tipo==="PCT"){
-        reajuste.ultimo=ultimo;reajuste.mes=mes;reajuste.dia=dia;reajuste.teto=teto;
-        if(tipo==="INDICE"){reajuste.indice=indice;reajuste.defasagem=def;}
-        else reajuste.pct=pct;
-      }
-      if(docUrl.trim()){reajuste.docUrl=docUrl.trim();if(docNome)reajuste.docNome=docNome;}
-      const r=await api({action:"salvarReajuste",descricao:item.desc,reajuste});
+      const r=await api({action:"salvarReajuste",descricao:item.desc,reajuste:regra});
       onUpdate&&onUpdate(r);
       setOk(tipo==="NENHUM"?"Reajuste removido.":"Regra salva. Quando o valor mudar, aparece um aviso no Dashboard para você aprovar.");
     }catch(e){alert(e.message);}
     setLoad(false);
   }
+  function enviarArquivo(e){
+    const f=e.target.files&&e.target.files[0];
+    e.target.value="";
+    if(!f) return;
+    if(f.size>8*1024*1024){alert("Arquivo grande demais (limite de 8 MB).");return;}
+    setEnviando(true);
+    const rd=new FileReader();
+    rd.onerror=()=>{setEnviando(false);alert("Não consegui ler o arquivo.");};
+    rd.onload=async()=>{
+      try{
+        const b64=String(rd.result).split(",")[1]||"";
+        const j=await api({action:"enviarDocumentoDrive",nome:f.name,mime:f.type||"application/octet-stream",base64:b64});
+        setDocUrl(j.doc.url);setDocNome(j.doc.nome);setLeitura(null);
+      }catch(err){alert(err.message);}
+      setEnviando(false);
+    };
+    rd.readAsDataURL(f);
+  }
+  async function lerComGemini(){
+    setAvisoIA(false);setLendo(true);setLeitura(null);
+    try{
+      const j=await api({action:"lerDocumentoReajuste",url:docUrl});
+      const L=j.leitura||{};
+      const m={};(L.itens||[]).forEach((_,i)=>{m[i]=true;});
+      setMarcados(m);setLeitura(L);
+    }catch(e){alert(e.message);}
+    setLendo(false);
+  }
+  const somaItens=leitura?(leitura.itens||[]).reduce((t,x,i)=>t+(marcados[i]?(Number(x.quantidade_salarios)||0):0),0):0;
+  const somaReais=leitura?(leitura.itens||[]).reduce((t,x,i)=>t+(marcados[i]?(Number(x.valor_reais)||0):0),0):0;
+  function aplicarLeitura(){
+    const L=leitura;if(!L) return;
+    const ind=String(L.indexador||"").toUpperCase();
+    if(ind==="SALARIO_MINIMO"){
+      setTipo("SM");
+      const q=somaItens>0?somaItens:Number(L.quantidade_salarios_total)||0;
+      if(q>0) setQtd(fmtN(Math.round(q*10000)/10000));
+    }else if(ind==="IPCA"||ind==="IGPM"||ind==="INPC"){
+      setTipo("INDICE");setIndice(ind);
+      if(L.defasagem_meses!=null&&L.defasagem_meses!=="")setDef(String(Math.min(3,Math.max(0,parseInt(L.defasagem_meses)||0))));
+    }else if(ind==="PERCENTUAL_FIXO"){
+      setTipo("PCT");
+      if(L.percentual_fixo!=null) setPct(fmtN(L.percentual_fixo));
+    }
+    if(ind==="IPCA"||ind==="IGPM"||ind==="INPC"||ind==="PERCENTUAL_FIXO"){
+      if(L.aniversario_mes) setMes(String(Math.min(12,Math.max(1,parseInt(L.aniversario_mes)||1))));
+      if(L.aniversario_dia) setDia(String(Math.min(28,Math.max(1,parseInt(L.aniversario_dia)||1))));
+      if(L.data_ultimo_reajuste_ou_inicio&&/^\d{4}-\d{2}-\d{2}$/.test(L.data_ultimo_reajuste_ou_inicio)) setUltimo(L.data_ultimo_reajuste_ou_inicio);
+      if(L.teto_percentual!=null) setTeto(fmtN(L.teto_percentual));
+    }
+    if(ind!=="SALARIO_MINIMO"){
+      const v=somaReais>0?somaReais:Number(L.valor_reais_total)||0;
+      if(v>0&&onValor) onValor(v);
+    }
+    if(L.dia_pagamento&&onDia) onDia(String(parseInt(L.dia_pagamento)||""));
+    setLeitura(null);
+    setOk("Dados do documento aplicados. Confira os campos antes de salvar.");
+  }
   return <div style={{marginBottom:14}}>
     <div style={LAB}>Reajuste automático</div>
+    {/* 1. Documento primeiro: se houver, o Gemini sugere o resto */}
+    <div style={{marginBottom:12}}>
+      <div style={{...LAB,marginBottom:4}}>Documento (sentença, contrato) · opcional</div>
+      {docUrl&&<div style={{display:"flex",alignItems:"center",gap:8,background:C.borderLight,borderRadius:12,padding:"8px 12px",marginBottom:8}}>
+        <span>📄</span><a href={docUrl} target="_blank" rel="noreferrer" style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:C.accent,fontSize:14,fontWeight:700}}>{docNome||"Abrir documento"}</a>
+        <button type="button" aria-label="Remover documento" onClick={()=>{setDocUrl("");setDocNome("");setLeitura(null);setAvisoIA(false);}} style={{border:"none",background:"transparent",fontSize:18,color:C.textMuted,cursor:"pointer"}}>✕</button></div>}
+      <div style={{display:"flex",gap:8}}>
+        <button type="button" onClick={()=>setProcurando(v=>!v)} style={{...BTN,flex:1}}>{procurando?"Fechar busca":"📂 Procurar no Drive"}</button>
+        <input ref={arqRef} type="file" accept="application/pdf,image/*,.doc,.docx" onChange={enviarArquivo} style={{display:"none"}}/>
+        <button type="button" disabled={enviando} onClick={()=>arqRef.current&&arqRef.current.click()} style={{...BTN,flex:1}}>{enviando?"Enviando…":"📱 Do celular"}</button>
+      </div>
+      {procurando&&<SeletorDocumentoDrive onEscolher={d=>{setDocUrl(d.url);setDocNome(d.nome);setProcurando(false);setLeitura(null);}} onFechar={()=>setProcurando(false)}/>}
+      {!docUrl&&<input type="url" value={docUrl} onChange={e=>{setDocUrl(e.target.value);setDocNome("");}} placeholder="ou cole o link do Drive" style={{...INP,marginTop:8}}/>}
+      {docUrl&&!leitura&&!avisoIA&&<button type="button" disabled={lendo} onClick={()=>setAvisoIA(true)} style={{...BTN,marginTop:8,background:C.accent,color:"#fff",border:"none"}}>{lendo?"Lendo o documento…":"✨ Ler o documento e preencher"}</button>}
+      {avisoIA&&<div style={{marginTop:8,background:"#FEF9C3",color:"#713F12",borderRadius:12,padding:"12px 14px",fontSize:13,lineHeight:1.45}}>
+        <b>Antes de ler:</b> o documento será enviado ao Gemini (Google) para extrair os valores e prazos. O uso desse conteúdo segue os termos do Google, que são de responsabilidade do Google. Se ele tiver dados sensíveis de terceiros, prefira preencher à mão.
+        <div style={{display:"flex",gap:8,marginTop:10}}>
+          <button type="button" onClick={lerComGemini} style={{height:44,padding:"0 16px",borderRadius:12,border:"none",background:C.accent,color:"#fff",fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>Concordo, ler</button>
+          <button type="button" onClick={()=>setAvisoIA(false)} style={{height:44,padding:"0 16px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontFamily:"inherit",cursor:"pointer",color:C.textSub}}>Cancelar</button>
+        </div></div>}
+      {leitura&&<div style={{marginTop:8,background:C.borderLight,borderRadius:12,padding:"12px 14px",fontSize:13,lineHeight:1.45}}>
+        <div style={{fontWeight:800,marginBottom:4}}>Sugerido pelo Gemini · confira</div>
+        {leitura.resumo&&<div style={{marginBottom:6}}>{leitura.resumo}</div>}
+        <div style={{color:C.textMuted,fontSize:12}}>Indexador: <b style={{color:C.text}}>{String(leitura.indexador||"não achei").replace("_"," ").toLowerCase()}</b>{leitura.dia_pagamento?" · pagamento até o dia "+leitura.dia_pagamento:""}{leitura.aniversario_mes?" · aniversário "+(leitura.aniversario_dia||"?")+"/"+leitura.aniversario_mes:""}</div>
+        {(leitura.itens||[]).length>0&&<div style={{marginTop:8}}>
+          <div style={{fontSize:12,color:C.textMuted,marginBottom:4}}>Marque só o que entra nesta despesa:</div>
+          {(leitura.itens||[]).map((x,i)=><label key={i} style={{display:"flex",alignItems:"center",gap:10,minHeight:44,borderTop:"1px solid "+C.border}}>
+            <input type="checkbox" checked={!!marcados[i]} onChange={e=>setMarcados(m=>({...m,[i]:e.target.checked}))} style={{width:20,height:20}}/>
+            <span style={{flex:1}}>{x.descricao||"Item"}</span>
+            <b>{x.quantidade_salarios!=null?fmtN(x.quantidade_salarios)+" SM":(x.valor_reais!=null?fmt(x.valor_reais):"—")}</b></label>)}
+          {somaItens>0&&<div style={{marginTop:4,fontWeight:800}}>Total marcado: {fmtN(Math.round(somaItens*10000)/10000)} salários</div>}
+          {somaItens===0&&somaReais>0&&<div style={{marginTop:4,fontWeight:800}}>Total marcado: {fmt(somaReais)}</div>}
+        </div>}
+        {leitura.trecho&&<div style={{marginTop:8,fontSize:12,color:C.textMuted}}>Trecho: {leitura.trecho}</div>}
+        {leitura.observacoes&&<div style={{marginTop:4,fontSize:12,color:C.textMuted}}>{leitura.observacoes}</div>}
+        <div style={{display:"flex",gap:8,marginTop:10}}>
+          <button type="button" onClick={aplicarLeitura} style={{height:44,padding:"0 16px",borderRadius:12,border:"none",background:C.accent,color:"#fff",fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>Usar estes dados</button>
+          <button type="button" onClick={()=>setLeitura(null)} style={{height:44,padding:"0 16px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontFamily:"inherit",cursor:"pointer",color:C.textSub}}>Ignorar</button>
+        </div></div>}
+    </div>
+    {/* 2. Forma de reajuste */}
     <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
       {[["NENHUM","Nenhum"],["SM","Salário mínimo"],["INDICE","Índice"],["PCT","% fixo"]].map(([k,t])=>
         <button key={k} type="button" onClick={()=>{setTipo(k);setOk("");}} style={PIL(tipo===k)}>{t}</button>)}
@@ -11517,7 +11596,7 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
       </div>
       <div style={LAB}>Data do último reajuste</div>
       <input type="date" value={ultimo} onChange={e=>setUltimo(e.target.value)} style={INP}/>
-      <div style={DICA}>O próximo aniversário é contado a partir dessa data.</div>
+      <div style={DICA}>O próximo aniversário é contado a partir dessa data (no contrato novo, use a data de início).</div>
       {tipo==="INDICE"&&<div style={{marginTop:10}}>
         <div style={LAB}>Acumulado de 12 meses terminando</div>
         <select value={def} onChange={e=>setDef(e.target.value)} style={{...INP,background:C.surface}}>
@@ -11530,19 +11609,7 @@ function BlocoReajuste({item,onUpdate,modoNovo,onRegra,onValor}){
         <input type="text" inputMode="decimal" value={teto} onChange={e=>setTeto(e.target.value.replace(/[^0-9,\.]/g,""))} placeholder="sem teto" style={INP}/>
       </div>}
     </div>}
-    {aberto&&<div style={{marginTop:10}}>
-      <div style={LAB}>Documento (sentença, contrato) · opcional</div>
-      {docUrl&&<div style={{display:"flex",alignItems:"center",gap:8,background:C.borderLight,borderRadius:12,padding:"8px 12px",marginBottom:8}}>
-        <span>📄</span><a href={docUrl} target="_blank" rel="noreferrer" style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:C.accent,fontSize:14,fontWeight:700}}>{docNome||"Abrir documento"}</a>
-        <button type="button" aria-label="Remover documento" onClick={()=>{setDocUrl("");setDocNome("");}} style={{border:"none",background:"transparent",fontSize:18,color:C.textMuted,cursor:"pointer"}}>✕</button></div>}
-      <button type="button" onClick={()=>setProcurando(v=>!v)} style={{width:"100%",height:44,borderRadius:12,border:"1px solid "+C.border,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>{procurando?"Fechar busca":"📂 Procurar no Drive"}</button>
-      <input ref={arqRef} type="file" accept="application/pdf,image/*,.doc,.docx" onChange={enviarArquivo} style={{display:"none"}}/>
-      <button type="button" disabled={enviando} onClick={()=>arqRef.current&&arqRef.current.click()} style={{width:"100%",height:44,borderRadius:12,border:"1px solid "+C.border,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer",marginTop:8}}>{enviando?"Enviando para o seu Drive…":"📱 Enviar do celular"}</button>
-      {procurando&&<SeletorDocumentoDrive onEscolher={d=>{setDocUrl(d.url);setDocNome(d.nome);setProcurando(false);}} onFechar={()=>setProcurando(false)}/>}
-      <div style={{...DICA,marginTop:8}}>Ou cole o link do arquivo:</div>
-      <input type="url" value={docUrl} onChange={e=>{setDocUrl(e.target.value);setDocNome("");}} placeholder="https://drive.google.com/…" style={{...INP,marginTop:4}}/>
-    </div>}
-    {!modoNovo&&(aberto||rj0.tipo)&&<button type="button" onClick={salvar} disabled={load} style={{marginTop:10,width:"100%",height:44,borderRadius:12,border:"1px solid "+C.accent,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>{load?"…":(tipo==="NENHUM"?"Remover reajuste":"Salvar regra de reajuste")}</button>}
+    {!modoNovo&&(aberto||rj0.tipo)&&<button type="button" onClick={salvar} disabled={load} style={{marginTop:10,width:"100%",height:44,borderRadius:12,border:"1px solid "+C.accent,background:"#fff",color:C.accent,fontSize:14,fontWeight:800,fontFamily:"inherit",cursor:"pointer"}}>{load?"…":(tipo==="NENHUM"&&!docUrl?"Remover reajuste":"Salvar regra de reajuste")}</button>}
     {ok&&<div style={{fontSize:12,color:C.green,marginTop:6}}>{ok}</div>}
     <div style={DICA}>{modoNovo&&tipo==='SM'?'O valor é calculado pela quantidade de salários. ':''}O app nunca muda o valor sozinho: ele calcula e pede a sua aprovação no Dashboard.</div>
   </div>;
@@ -12276,6 +12343,7 @@ function FormNovaRecorr({onSalvo,onClose,data}){
   const [intervaloSemanas,setIntervaloSemanas]=useState("1");
   const [dataAncoraSemana,setDataAncoraSemana]=useState("");
   const [regraReaj,setRegraReaj]=useState({tipo:"NENHUM"});
+  const [envPad,setEnvPad]=useState("");
 
   const ehCartao=destinoUI==="CARTAO_PF"||destinoUI==="CARTAO_PJ";
   const destino=ehCartao?destinoUI:"FLUXO";
@@ -12329,7 +12397,11 @@ function FormNovaRecorr({onSalvo,onClose,data}){
         dia_tipo:isWeekly?"FIXO":diaTipo,dia_n:parseInt(diaN)||1,
         intervalo_semanas:intSemanas,data_ancora_semana:intSemanas>1?dataAncoraSemana:""});
       // [17/12] Regra de reajuste (opcional): guarda na recorrencia recem criada.
-      if(!ehCartao&&regraReaj&&regraReaj.tipo!=="NENHUM"){
+      if(envPad){
+        try{ await api({action:"editarRecorrencia",descricao:desc,campo:"ENVELOPE_PADRAO",valor:envPad,resumo:""}); }
+        catch(e){ alert("A recorrência foi criada, mas não consegui marcar o envelope: "+e.message); }
+      }
+      if(!ehCartao&&regraReaj&&(regraReaj.tipo!=="NENHUM"||regraReaj.docUrl)){
         try{ await api({action:"salvarReajuste",descricao:desc,reajuste:regraReaj}); }
         catch(e){ alert("A recorrência foi criada, mas não consegui guardar o reajuste: "+e.message+"\nAbra a despesa e configure o reajuste por lá."); }
       }
@@ -12428,7 +12500,14 @@ function FormNovaRecorr({onSalvo,onClose,data}){
           })()}
         </div>
       </div>}
-      {!ehCartao&&tipo!=="RECEITA"&&<BlocoReajuste modoNovo onRegra={setRegraReaj} onValor={v=>setValor(formatarMoedaInput(String(Math.round(v*100))))}/>}
+      {data&&parseEnvelopesCustom(data).length>0&&<div>
+        <label style={lbl}>Envelope</label>
+        <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+          {[{id:"",nome:"Nenhum"},...parseEnvelopesCustom(data)].map(env=><button key={env.id||"nenhum"} type="button" onClick={()=>setEnvPad(env.id)}
+            style={{minHeight:40,padding:"0 14px",borderRadius:20,fontSize:13,fontWeight:700,border:"1px solid "+(envPad===env.id?C.accent:C.border),background:envPad===env.id?C.accent:C.surface,color:envPad===env.id?"#fff":C.textSub,cursor:"pointer",fontFamily:"inherit"}}>{env.nome}</button>)}
+        </div>
+      </div>}
+      {!ehCartao&&tipo!=="RECEITA"&&<BlocoReajuste modoNovo onRegra={setRegraReaj} onValor={v=>setValor(formatarMoedaInput(String(Math.round(v*100))))} onDia={d=>{if(d)setDia(d);}}/>}
       <button onClick={salvar} disabled={load||!desc.trim()||!valor||!alias.trim()}
         style={{background:C.accent,color:"#fff",borderRadius:8,padding:"10px",
           fontSize:14,fontWeight:700,border:"none",cursor:"pointer",width:"100%"}}>
@@ -15339,7 +15418,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261217.1335 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261217.1405 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15470,7 +15549,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261217.1335
+      // HTML v3.20261217.1405
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();

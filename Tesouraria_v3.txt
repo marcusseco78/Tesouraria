@@ -1,4 +1,4 @@
-// VERSAO: v3.20261217.1330
+// VERSAO: v3.20261217.1400
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -211,6 +211,7 @@ function dispatch(p) {
     case "salvarReajuste":        return salvarReajuste(ss, p);
     case "listarDrive":           return listarDrive(ss, p);
     case "enviarDocumentoDrive":  return enviarDocumentoDrive(ss, p);
+    case "lerDocumentoReajuste":  return lerDocumentoReajuste(ss, p);
     case "aprovarReajuste":       return aprovarReajuste(ss, p);
     case "ajustarSaldoCofre":     return ajustarSaldoCofre(ss, p);
     case "salvarPrazosCofre":     return salvarPrazosCofre(ss, p);
@@ -438,7 +439,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261217.1330",
+    scriptVersion: "v3.20261217.1400",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -6603,6 +6604,57 @@ function enviarDocumentoDrive(ss, p) {
   return { doc: { id: f.getId(), nome: f.getName(), url: f.getUrl() } };
 }
 
+/**
+ * [NOVO 17/12, pedido do Marcus] Le um documento do Drive do Marcus (PDF, imagem ou Google Doc) com o Gemini e
+ * devolve SUGESTOES de reajuste (indexador, quantidade de salarios, aniversario, dia de pagamento). Nunca grava nada.
+ * O front avisa sobre privacidade e pede concordancia ANTES de chamar.
+ */
+function lerDocumentoReajuste(ss, p) {
+  var m = String(p.url || p.id || "").match(/[-\w]{25,}/);
+  if (!m) throw new Error("Link do documento invalido.");
+  var f = DriveApp.getFileById(m[0]);
+  var mime = f.getMimeType();
+  var blob;
+  if (mime === "application/vnd.google-apps.document") { blob = f.getAs("application/pdf"); mime = "application/pdf"; }
+  else if (mime === "application/pdf" || String(mime).indexOf("image/") === 0) { blob = f.getBlob(); }
+  else throw new Error("Para ler com o Gemini, use PDF, foto ou Google Doc (Word nao).");
+  var bytes = blob.getBytes();
+  if (bytes.length > 15 * 1024 * 1024) throw new Error("Documento grande demais para ler (limite de 15 MB).");
+  var prompt =
+    "Voce le documentos juridicos e contratos brasileiros (sentenca, acordo de alimentos, contrato de aluguel). " +
+    "Extraia SOMENTE o que estiver escrito; se nao achar, use null. Nunca invente. Responda APENAS um JSON com estes campos: " +
+    "{\"resumo\": \"1 frase simples\", " +
+    "\"indexador\": \"SALARIO_MINIMO\" | \"IPCA\" | \"IGPM\" | \"INPC\" | \"PERCENTUAL_FIXO\" | \"NENHUM\", " +
+    "\"itens\": [{\"descricao\": \"quem/para que (ex.: nome do filho)\", \"quantidade_salarios\": numero ou null, \"valor_reais\": numero ou null}], " +
+    "\"quantidade_salarios_total\": numero ou null, \"valor_reais_total\": numero ou null, " +
+    "\"dia_pagamento\": numero do dia do mes ou null, \"aniversario_dia\": numero ou null, \"aniversario_mes\": numero 1-12 ou null, " +
+    "\"data_ultimo_reajuste_ou_inicio\": \"AAAA-MM-DD\" ou null, \"defasagem_meses\": numero ou null, " +
+    "\"teto_percentual\": numero ou null, \"percentual_fixo\": numero ou null, " +
+    "\"trecho\": \"clausula/pagina onde esta (ex.: Clausula III, Dos Alimentos)\", \"observacoes\": \"condicoes importantes (ex.: ate completar 24 anos), curto\"}. " +
+    "Numeros com ponto decimal. Em sentenca ou acordo de pensao, liste um item por beneficiario com a quantidade de salarios minimos de cada um.";
+  var body = {
+    contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: Utilities.base64Encode(bytes) } }, { text: prompt }] }],
+    generationConfig: { temperature: 0.1, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } }
+  };
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent";
+  var resp, tent = 0;
+  while (true) {
+    resp = UrlFetchApp.fetch(url, { method: "post", contentType: "application/json", headers: { "x-goog-api-key": GEMINI_API_KEY },
+      payload: JSON.stringify(body), muteHttpExceptions: true });
+    var st = resp.getResponseCode();
+    if ((st === 503 || st === 429) && tent < 2) { tent++; Utilities.sleep(3000); continue; }
+    break;
+  }
+  var json = JSON.parse(resp.getContentText());
+  if (resp.getResponseCode() !== 200) throw new Error("Gemini " + resp.getResponseCode() + ": " + ((json.error && json.error.message) || ""));
+  var texto = ((json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || [])
+    .filter(function(pt) { return pt.text && !pt.thought; }).map(function(pt) { return pt.text; }).join("");
+  var obj;
+  try { obj = JSON.parse(texto.replace(/^```json\s*|```$/g, "").trim()); }
+  catch (e) { throw new Error("Nao consegui entender a resposta do Gemini. Tente de novo ou preencha a mao."); }
+  return { leitura: obj };
+}
+
 /** Grava (ou remove, tipo NENHUM) a regra de reajuste no OBS da recorrencia. Nao muda valor. */
 function salvarReajuste(ss, p) {
   var rec = _lerRecorrenciasReaj(ss);
@@ -6615,7 +6667,8 @@ function salvarReajuste(ss, p) {
   var tipo = String(rj.tipo || "NENHUM").toUpperCase();
   if (["NENHUM", "SM", "INDICE", "PCT"].indexOf(tipo) === -1) throw new Error("Tipo de reajuste invalido.");
   if (tipo === "NENHUM") {
-    delete obs.reajuste;
+    if (rj.docUrl && /^https?:\/\//i.test(String(rj.docUrl))) obs.reajuste = { tipo: "NENHUM", docUrl: String(rj.docUrl).slice(0, 500), docNome: String(rj.docNome || "").slice(0, 80) };
+    else delete obs.reajuste;
   } else {
     var novo = { tipo: tipo };
     var hist = obs.reajuste && obs.reajuste.hist ? obs.reajuste.hist : [];
