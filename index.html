@@ -12076,7 +12076,18 @@ function Recorrencias({data,onUpdate}){
   // (ENVELOPE_PADRAO da recorrencia), sem campo novo. Aqui e' a SOMA DOS ITENS FIXOS (previsto); o realizado
   // mes a mes continua na aba de Envelopes. Total em equivalente mensal: semanal x 52/12 (/ a cada N semanas),
   // trimestral /3, semestral /6, anual /12.
+  // [17/12] "Conforme datas": conta so o que ainda falta pagar, dividido pelos meses ate a ultima data.
+  const _datasDe=r=>{try{const o=JSON.parse(r.obs||"{}");return o.freq==="DATAS"&&Array.isArray(o.datas)?o.datas:null;}catch(e){return null;}};
   const mensalEquiv=r=>{
+    const dts=_datasDe(r);
+    if(dts){
+      const h0=hoje();
+      const fut=dts.filter(x=>x.d>=h0);
+      if(!fut.length) return 0;
+      const ult=fut[fut.length-1].d;
+      const meses=Math.max(1,(parseInt(ult.slice(0,4))-parseInt(h0.slice(0,4)))*12+parseInt(ult.slice(5,7))-parseInt(h0.slice(5,7))+1);
+      return -fut.reduce((t,x)=>t+Math.abs(Number(x.v)||0),0)/meses;
+    }
     const base=Math.abs(r.valor);
     let f=1;
     if(ehSemanal(r)&&!ehCartao(r)) f=(52/12)/Math.max(1,r.intervaloSemanas||1);
@@ -12092,7 +12103,7 @@ function Recorrencias({data,onUpdate}){
   const totalGeralEnv=somaEquiv(debitosTodos);
   const propsBase={onUpdate,edit,setEdit,abrir,fmtDia,ehCartao,neg,setNeg,val,setVal,dia,setDia,diaTipoEdit,setDiaTipoEdit,diaNEdit,setDiaNEdit,tolerancia,setTolerancia,alias,setAlias,envelopePadrao,setEnvelopePadrao,destinoEdit,setDestinoEdit,regerar,load,salvar,nomeEdit,setNomeEdit,apagar,data,formaEdit,setFormaEdit,intervaloSemanasEdit,setIntervaloSemanasEdit,dataAncoraSemanaEdit,setDataAncoraSemanaEdit};
   const nomeEnvDe=r=>{const e=envCadastro.find(x=>x.id===r.envelopePadrao);return e?(e.nome||"(sem nome)"):null;};
-  const ehPeriodico=r=>!!periodicidadeInfo(r.obs)||(ehSemanal(r)&&!ehCartao(r)&&(r.intervaloSemanas||1)>1);
+  const ehPeriodico=r=>!!_datasDe(r)||!!periodicidadeInfo(r.obs)||(ehSemanal(r)&&!ehCartao(r)&&(r.intervaloSemanas||1)>1);
   // Por vencimento: "Toda semana" primeiro, depois Dia 1..31, depois dia util / ultimo util. Soma so mensais e semanais (todo semana).
   const vencGrupos=[];
   (()=>{
@@ -12349,6 +12360,8 @@ function FormNovaRecorr({onSalvo,onClose,data}){
   const [dataAncoraSemana,setDataAncoraSemana]=useState("");
   const [regraReaj,setRegraReaj]=useState({tipo:"NENHUM"});
   const [envPad,setEnvPad]=useState("");
+  const [datasAv,setDatasAv]=useState([{data:"",valor:"",rotulo:""}]);
+  const updData=(i,c,v)=>setDatasAv(l=>l.map((x,j)=>j===i?{...x,[c]:v}:x));
 
   const ehCartao=destinoUI==="CARTAO_PF"||destinoUI==="CARTAO_PJ";
   const destino=ehCartao?destinoUI:"FLUXO";
@@ -12377,12 +12390,14 @@ function FormNovaRecorr({onSalvo,onClose,data}){
     "quadrimestral":{dia_venc:0,m:4,label:"Quadrimestral (a cada 4 meses)"},
     "semestral":{dia_venc:0,  m:6,  label:"Semestral (a cada 6 meses)"},
     "anual":    {dia_venc:0,  m:12, label:"Anual (1x por ano)"},
+    "datas":    {dia_venc:0,  m:1,  label:"Conforme datas (irregulares)"},
   };
   // Cartao nao tem recorrencia semanal -- remove as 7 opcoes semanais das
   // opcoes quando destino e CARTAO_PF/PJ, pra nunca deixar escolher uma
   // combinacao que nao existe de verdade (evita reabrir a ambiguidade
   // DIA_VENC=2/6 que ja causou bug real no Google Premiere).
-  const freqMap=Object.fromEntries(Object.entries(freqMapTodos).filter(([k])=>!ehCartao||k.indexOf("semanal")!==0));
+  const freqMap=Object.fromEntries(Object.entries(freqMapTodos).filter(([k])=>!ehCartao||(k.indexOf("semanal")!==0&&k!=="datas")));
+  const ehDatas=freq==="datas"&&!ehCartao;
   const isWeekly=freq.indexOf("semanal")===0&&!ehCartao;
 
   async function salvar(){
@@ -12390,8 +12405,20 @@ function FormNovaRecorr({onSalvo,onClose,data}){
     const intSemanas=isWeekly?Math.max(1,parseInt(intervaloSemanas)||1):1;
     if(regraReaj&&(regraReaj.tipo==="INDICE"||regraReaj.tipo==="PCT")&&!regraReaj.ultimo){alert("No reajuste, informe a data do último reajuste.");return;}
     if(isWeekly&&intSemanas>1&&!dataAncoraSemana){alert("Informe a data da próxima ocorrência real -- é a partir dela que o intervalo é contado.");return;}
+    if(ehDatas){
+      const lista=datasAv.filter(x=>x.data||x.valor);
+      if(!lista.length||lista.some(x=>!x.data||!(numBR(x.valor)>0))){alert("Preencha data e valor em todas as linhas.");return;}
+    }
     setLoad(true);
     try{
+      if(ehDatas){
+        const sinalD=tipo==="RECEITA"?1:-1;
+        await api({action:"lancarRecorrenciaDatas",descricao:desc,forma,tipo,alias_csv:alias.trim().toUpperCase(),envelope_padrao:envPad,
+          datas:datasAv.filter(x=>x.data||x.valor).map(x=>({data:x.data,valor:Math.abs(numBR(x.valor))*sinalD,rotulo:x.rotulo}))});
+        onSalvo();
+        setLoad(false);
+        return;
+      }
       const f=freqMap[freq]||freqMap.mensal;
       const dv=isWeekly?f.dia_venc:parseInt(dia);
       const sinal=tipo==="RECEITA"?1:-1;
@@ -12453,7 +12480,7 @@ function FormNovaRecorr({onSalvo,onClose,data}){
           {contasAtivasRec.map(c=><option key={c.id} value={"FLUXO:"+c.id}>{c.nome}</option>)}
           {(data.cartoes||[]).filter(c=>c.ativo).map(c=><option key={c.id} value={"CARTAO_"+c.id}>{nomeCartao(c.id,data)}</option>)}
         </select></div>
-      {!ehCartao&&<div style={{display:"flex",gap:8}}>
+      {!ehCartao&&!ehDatas&&<div style={{display:"flex",gap:8}}>
         <div style={{flex:1}}><label style={lbl}>Parcelas (0=infinito)</label>
           <input type="number" min="0" value={parc} onChange={e=>setParc(e.target.value)} style={{...inp,textAlign:"center",width:80}}/></div>
       </div>}
@@ -12470,7 +12497,20 @@ function FormNovaRecorr({onSalvo,onClose,data}){
       {isWeekly&&parseInt(intervaloSemanas)>1&&<div style={{fontSize:10,color:C.textMuted,marginTop:-4}}>
         As próximas contam {intervaloSemanas} em {intervaloSemanas} semanas a partir dessa data.
       </div>}
-      {!isWeekly&&<div>
+      {ehDatas&&<div style={{border:"1px solid "+C.border,borderRadius:12,padding:"10px 12px"}}>
+        <label style={lbl}>Datas e valores</label>
+        {datasAv.map((x,i)=><div key={i} style={{marginBottom:10}}>
+          <div style={{display:"flex",gap:6,alignItems:"center"}}>
+            <input type="date" value={x.data} onChange={e=>updData(i,"data",e.target.value)} style={{...inp,flex:1.1}}/>
+            <input type="text" inputMode="numeric" value={x.valor} onChange={e=>updData(i,"valor",formatarMoedaInput(e.target.value))} placeholder="R$ 0,00" style={{...inp,flex:1,textAlign:"right"}}/>
+            {datasAv.length>1&&<button type="button" aria-label="Remover data" onClick={()=>setDatasAv(l=>l.filter((_,j)=>j!==i))} style={{border:"none",background:"transparent",fontSize:18,color:C.textMuted,cursor:"pointer",minWidth:32,minHeight:44}}>✕</button>}
+          </div>
+          <input value={x.rotulo} onChange={e=>updData(i,"rotulo",e.target.value.toUpperCase())} placeholder="Nome (opcional): ENTREGA DAS CHAVES" style={{...inp,marginTop:4,fontSize:12}}/>
+        </div>)}
+        <button type="button" onClick={()=>setDatasAv(l=>[...l,{data:"",valor:"",rotulo:""}])} style={{width:"100%",minHeight:44,background:"none",border:"1px dashed "+C.border,borderRadius:10,color:C.accent,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>+ Adicionar data</button>
+        <div style={{fontSize:10,color:C.textMuted,marginTop:6}}>Cada data vira um lançamento programado. Total: {fmt(datasAv.reduce((t,x)=>t+(numBR(x.valor)||0),0))}.</div>
+      </div>}
+      {!isWeekly&&!ehDatas&&<div>
         <label style={lbl}>Quando no mês</label>
         <div style={{display:"flex",gap:6,marginBottom:8}}>
           {[["FIXO","Dia fixo"],["N_UTIL","Nº dia útil"],["ULTIMO_UTIL","Último dia útil"]].map(([id,label])=>
@@ -12489,7 +12529,7 @@ function FormNovaRecorr({onSalvo,onClose,data}){
         </div>}
         {diaTipo==="ULTIMO_UTIL"&&<div style={{fontSize:10,color:C.textMuted}}>Sempre o último dia útil do mês (pula fim de semana e feriado nacional fixo).</div>}
       </div>}
-      {(freqMap[freq]&&freqMap[freq].m>1)&&<div><label style={lbl}>Mês de referência</label>
+      {(freqMap[freq]&&freqMap[freq].m>1&&!ehDatas)&&<div><label style={lbl}>Mês de referência</label>
         <select value={mesAncora} onChange={e=>setMesAncora(e.target.value)} style={sel}>
           {["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"]
             .map((nome,idx)=><option key={idx} value={idx+1}>{nome}</option>)}
@@ -12512,7 +12552,7 @@ function FormNovaRecorr({onSalvo,onClose,data}){
             style={{minHeight:40,padding:"0 14px",borderRadius:20,fontSize:13,fontWeight:700,border:"1px solid "+(envPad===env.id?C.accent:C.border),background:envPad===env.id?C.accent:C.surface,color:envPad===env.id?"#fff":C.textSub,cursor:"pointer",fontFamily:"inherit"}}>{env.nome}</button>)}
         </div>
       </div>}
-      {!ehCartao&&tipo!=="RECEITA"&&<BlocoReajuste modoNovo onRegra={setRegraReaj} onValor={v=>setValor(formatarMoedaInput(String(Math.round(v*100))))} onDia={d=>{if(d)setDia(d);}} onParc={setParc}/>}
+      {!ehCartao&&!ehDatas&&tipo!=="RECEITA"&&<BlocoReajuste modoNovo onRegra={setRegraReaj} onValor={v=>setValor(formatarMoedaInput(String(Math.round(v*100))))} onDia={d=>{if(d)setDia(d);}} onParc={setParc}/>}
       <button onClick={salvar} disabled={load||!desc.trim()||!valor||!alias.trim()}
         style={{background:C.accent,color:"#fff",borderRadius:8,padding:"10px",
           fontSize:14,fontWeight:700,border:"none",cursor:"pointer",width:"100%"}}>
@@ -15423,7 +15463,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261217.1425 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261217.1500 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15554,7 +15594,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261217.1425
+      // HTML v3.20261217.1500
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();

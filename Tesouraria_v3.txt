@@ -1,4 +1,4 @@
-// VERSAO: v3.20261217.1425
+// VERSAO: v3.20261217.1500
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -212,6 +212,7 @@ function dispatch(p) {
     case "listarDrive":           return listarDrive(ss, p);
     case "enviarDocumentoDrive":  return enviarDocumentoDrive(ss, p);
     case "lerDocumentoReajuste":  return lerDocumentoReajuste(ss, p);
+    case "lancarRecorrenciaDatas": return lancarRecorrenciaDatas(ss, p);
     case "aprovarReajuste":       return aprovarReajuste(ss, p);
     case "ajustarSaldoCofre":     return ajustarSaldoCofre(ss, p);
     case "salvarPrazosCofre":     return salvarPrazosCofre(ss, p);
@@ -439,7 +440,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261217.1425",
+    scriptVersion: "v3.20261217.1500",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -6654,6 +6655,51 @@ function lerDocumentoReajuste(ss, p) {
   try { obj = JSON.parse(texto.replace(/^```json\s*|```$/g, "").trim()); }
   catch (e) { throw new Error("Nao consegui entender a resposta do Gemini. Tente de novo ou preencha a mao."); }
   return { leitura: obj };
+}
+
+/**
+ * [NOVO 17/12, pedido do Marcus] Recorrencia "Conforme datas": uma despesa (conta) com datas e valores
+ * irregulares (acordo judicial, compra de imovel na planta). Cria UMA linha em RECORRENCIAS (obs.freq="DATAS",
+ * obs.datas=[{d,v,r}]) e um lancamento PROGRAMADO por data, numerado (n/N). Nao gera nada na virada de ciclo.
+ */
+function lancarRecorrenciaDatas(ss, p) {
+  var shRec = findSheet(ss, "RECORRENCIAS");
+  var shFluxo = ss.getSheetByName("FLUXO");
+  var desc = String(p.descricao || "").toUpperCase().trim();
+  if (!desc) throw new Error("Informe o nome da despesa.");
+  var alias = String(p.alias_csv || "").toUpperCase().trim();
+  if (!alias) throw new Error("Nome no extrato/conciliacao e obrigatorio pra criar uma recorrencia nova.");
+  var datas = (p.datas || []).map(function (x) {
+    return { d: String(x.data || "").slice(0, 10), v: Number(x.valor), r: String(x.rotulo || "").toUpperCase().replace(/[^A-Z0-9 ]/g, "").slice(0, 40) };
+  });
+  if (!datas.length) throw new Error("Informe pelo menos uma data com valor.");
+  datas.forEach(function (x) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.d)) throw new Error("Data invalida na lista.");
+    if (!isFinite(x.v) || x.v === 0) throw new Error("Valor invalido na lista.");
+  });
+  datas.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  var ja = shRec.getRange(4, 1, Math.max(0, shRec.getLastRow() - 3), 7).getValues()
+    .some(function (row) { return String(row[0]).toUpperCase() === desc && String(row[6]).toUpperCase() !== "N"; });
+  if (ja) throw new Error("Ja existe uma recorrencia ativa chamada \"" + desc + "\". Escolha um nome diferente.");
+  var forma = String(p.forma || "CONTA").toUpperCase();
+  var tipo = String(p.tipo || "DESPESA FIXA").toUpperCase();
+  var env = String(p.envelope_padrao || "").trim();
+  if (!shRec.getRange(3, 12).getValue()) shRec.getRange(3, 12).setValue("ALIAS_CSV");
+  if (!shRec.getRange(3, 13).getValue()) shRec.getRange(3, 13).setValue("ENVELOPE_PADRAO");
+  var n = datas.length;
+  var obsRec = JSON.stringify({ freq: "DATAS", datas: datas });
+  shRec.appendRow([desc, datas[0].v, forma, 0, n, n, "S", tipo, obsRec, "FLUXO", "", alias, env, "FIXO", 1]);
+  var tc = _tipoCategoriaReal(tipo);
+  datas.forEach(function (x, i) {
+    var dt = new Date(parseInt(x.d.slice(0, 4)), parseInt(x.d.slice(5, 7)) - 1, parseInt(x.d.slice(8, 10)), 12, 0, 0);
+    var payload = { origem: "Adicionado via app", avulso: true };
+    if (x.r) payload.rotulo = x.r;
+    if (alias) payload.alias = alias;
+    if (env) payload.envelope = env;
+    shFluxo.appendRow([dt, desc + " (" + (i + 1) + "/" + n + ")" + (i + 1 === n ? " - ULTIMA" : "") + (x.r ? " - " + x.r : ""),
+      x.v, tc.tipo, tc.categoria, forma, "PROGRAMADO", calcCiclo(dt), JSON.stringify(payload), "", ""]);
+  });
+  return getData(ss);
 }
 
 /** Grava (ou remove, tipo NENHUM) a regra de reajuste no OBS da recorrencia. Nao muda valor. */
