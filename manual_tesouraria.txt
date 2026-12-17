@@ -100,6 +100,13 @@ Regra para o assistente: só afirme o que está aqui ou nos números da mensagem
 - Compra de cartão: apagar o item na lista do cartão (não a linha da fatura); fatura travada bloqueia.
 - Cofre, empréstimo e fonte de receita têm botão Apagar próprio com regras de bloqueio (seções 8, 9 e 10).
 
+16. REAJUSTE AUTOMÁTICO DE DESPESA FIXA (17/12/2026)
+- No painel de uma despesa fixa de conta há o bloco "Reajuste automático": Nenhum, Salário mínimo (quantidade de salários, ex.: 5,30), Índice (IPCA, IGP-M ou INPC, com aniversário, data do último reajuste, acumulado de 12 meses e teto opcional) ou % fixo.
+- O app nunca muda o valor sozinho: quando o valor novo é calculado, aparece o card "Reajustes para aprovar" no Dashboard (de X para Y, a partir de DD/MM). Aprovar atualiza a recorrência e só os lançamentos PROGRAMADOS dali em diante; o que já foi executado não muda.
+- Os índices vêm do Banco Central. Se o Banco Central não responder, o card pede o percentual do índice para aplicar na mão.
+- Documento (sentença, contrato): só o link do Drive é guardado. A leitura do documento por IA ainda não existe.
+
+
 15. LIMITAÇÕES CONHECIDAS
 - Assistente: não vê prints perfeitos; pode errar data sem dia e categoria de estabelecimento desconhecido. Sempre confirmar com a pessoa antes de gravar.
 - Rendimento de cofre é estimativa. Pix enviado por notificação ainda não é lido (débito e boleto já são).
