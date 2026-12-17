@@ -1,4 +1,4 @@
-// VERSAO: v3.20261208.2330
+// VERSAO: v3.20261216.2110
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -433,7 +433,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261208.2330",
+    scriptVersion: "v3.20261216.2110",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -8692,8 +8692,19 @@ function _resumoDCPCicloAtual(ss) {
     try { cicloAtual = calcCiclo(parseDateBRT(cfg.CICLO_INICIO)); } catch (e) {}
   }
   var est = _lerEstadoDCP(ss);
+  // [16/12, Marcus] A semana de DCP que cruza a virada do ciclo (ex.: 14/12 a 20/12, ciclo virou 16/12)
+  // continua aparecendo ate ela terminar: inclui provisao de ciclo anterior ainda aberta (PROGRAMADA, nao vencida).
+  var _hojeDcp = _hojeISOBRT();
+  var _minAtual = null;
+  est.provisoes.forEach(function(pv) {
+    if (cicloAtual && pv.ciclo === cicloAtual && (_minAtual === null || pv.data < _minAtual)) _minAtual = pv.data;
+  });
   var provisoesCiclo = est.provisoes
-    .filter(function(pv) { return !cicloAtual || pv.ciclo === cicloAtual; })
+    .filter(function(pv) {
+      if (!cicloAtual || pv.ciclo === cicloAtual) return true;
+      // so provisao ANTERIOR ao ciclo atual (nunca de ciclo futuro)
+      return _minAtual !== null && pv.data < _minAtual && pv.status !== "EXECUTADO" && String(pv.data).slice(0, 10) >= _hojeDcp;
+    })
     .sort(function(a, b) { return a.data < b.data ? -1 : 1; });
 
   var semanas = provisoesCiclo.map(function(pv) {
