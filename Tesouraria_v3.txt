@@ -1,4 +1,4 @@
-// VERSAO: v3.20261216.2240
+// VERSAO: v3.20261216.2300
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -433,7 +433,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261216.2240",
+    scriptVersion: "v3.20261216.2300",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -8692,23 +8692,26 @@ function _resumoDCPCicloAtual(ss) {
     try { cicloAtual = calcCiclo(parseDateBRT(cfg.CICLO_INICIO)); } catch (e) {}
   }
   var est = _lerEstadoDCP(ss);
-  // [16/12, Marcus] A semana de DCP que cruza a virada do ciclo (ex.: 14/12 a 20/12, ciclo virou 16/12)
-  // continua aparecendo ate ela terminar: inclui provisao de ciclo anterior ainda aberta (PROGRAMADA, nao vencida).
+  // [16/12, Marcus] O card do DCP mostra o ciclo a que pertence a SEMANA em curso (a semana pertence ao ciclo em que
+  // COMECA). Ex.: em 16/12 a semana 14/12-20/12 ainda e a S5 do ciclo 16/11-15/12; o card so troca para o ciclo novo
+  // quando a 1a semana dele comecar. A data-chave da provisao e a SEGUNDA (inicio da semana).
   var _hojeDcp = _hojeISOBRT();
-  var _minAtual = null;
+  function _diaN(iso) { var x = String(iso).slice(0, 10); return Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10)) / 86400000; }
+  var _pvSemana = null;
   est.provisoes.forEach(function(pv) {
-    if (cicloAtual && pv.ciclo === cicloAtual && (_minAtual === null || pv.data < _minAtual)) _minAtual = pv.data;
+    var d0 = _diaN(pv.data), h = _diaN(_hojeDcp);
+    if (h >= d0 && h <= d0 + 6) _pvSemana = pv;
   });
-  var provisoesCiclo = est.provisoes
-    .filter(function(pv) {
-      if (!cicloAtual || pv.ciclo === cicloAtual) return true;
-      // so provisao ANTERIOR ao ciclo atual (nunca de ciclo futuro)
-      // A data-chave da provisao e a SEGUNDA (inicio da semana): a semana so termina 6 dias depois.
-      var _d0 = String(pv.data).slice(0, 10);
-      var _fim = new Date(Date.UTC(+_d0.slice(0, 4), +_d0.slice(5, 7) - 1, +_d0.slice(8, 10) + 6)).toISOString().slice(0, 10);
-      return _minAtual !== null && _d0 < String(_minAtual).slice(0, 10) && pv.status !== "EXECUTADO" && _fim >= _hojeDcp;
-    })
-    .sort(function(a, b) { return a.data < b.data ? -1 : 1; });
+  var provisoesCiclo;
+  if (_pvSemana) {
+    // mesmo nome de ciclo e perto no calendario (o nome nao tem ano: evita pegar o mesmo ciclo do ano seguinte)
+    provisoesCiclo = est.provisoes.filter(function(pv) {
+      return pv.ciclo === _pvSemana.ciclo && Math.abs(_diaN(pv.data) - _diaN(_pvSemana.data)) <= 35;
+    });
+  } else {
+    provisoesCiclo = est.provisoes.filter(function(pv) { return !cicloAtual || pv.ciclo === cicloAtual; });
+  }
+  provisoesCiclo = provisoesCiclo.sort(function(a, b) { return a.data < b.data ? -1 : 1; });
 
   var semanas = provisoesCiclo.map(function(pv) {
     var meta = _round2(est.base + pv.carry);
