@@ -1,4 +1,4 @@
-// VERSAO: v3.20261217.1500
+// VERSAO: v3.20261223.2030
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -440,7 +440,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261217.1500",
+    scriptVersion: "v3.20261223.2030",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -6628,6 +6628,7 @@ function lerDocumentoReajuste(ss, p) {
     "\"indexador\": \"SALARIO_MINIMO\" | \"IPCA\" | \"IGPM\" | \"INPC\" | \"PERCENTUAL_FIXO\" | \"NENHUM\", " +
     "\"itens\": [{\"descricao\": \"quem/para que (ex.: nome do filho)\", \"quantidade_salarios\": numero ou null, \"valor_reais\": numero ou null}], " +
     "\"quantidade_salarios_total\": numero ou null, \"valor_reais_total\": numero ou null, " +
+    "\"cronograma\": [{\"data\": \"AAAA-MM-DD\", \"valor_reais\": numero, \"descricao\": \"ex.: entrada, reforco, entrega das chaves\"}] SOMENTE se o documento trouxer datas fixas de pagamento (lista completa, uma por pagamento), senao null, " +
     "\"numero_parcelas\": numero de parcelas se o pagamento for parcelado (ex.: 6) ou null se for continuo/sem fim, \"valor_parcela_reais\": valor de cada parcela ou null, " +
     "\"dia_pagamento\": numero do dia do mes ou null, \"aniversario_dia\": numero ou null, \"aniversario_mes\": numero 1-12 ou null, " +
     "\"data_ultimo_reajuste_ou_inicio\": \"AAAA-MM-DD\" ou null, \"defasagem_meses\": numero ou null, " +

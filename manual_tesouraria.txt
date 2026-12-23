@@ -111,3 +111,8 @@ Regra para o assistente: só afirme o que está aqui ou nos números da mensagem
 - Assistente: não vê prints perfeitos; pode errar data sem dia e categoria de estabelecimento desconhecido. Sempre confirmar com a pessoa antes de gravar.
 - Rendimento de cofre é estimativa. Pix enviado por notificação ainda não é lido (débito e boleto já são).
 - O script novo só vale após o cache (até 1 h) ou ao tocar "⟳ Script".
+
+17. RECORRENCIA "CONFORME DATAS" E VARIOS DIAS DA SEMANA (23/12/2026)
+- Em Nova recorrencia, a frequencia "Conforme datas (irregulares)" permite varias datas com valores diferentes (acordo judicial, compra de imovel na planta). Cada data vira um lancamento programado numerado (1/N). A media mensal das Despesas Fixas conta so o que ainda falta pagar, dividido pelos meses ate a ultima data.
+- Em frequencia semanal, as pilulas "Tambem em outros dias da semana" criam uma recorrencia por dia (ex.: faxina na terca e na quinta), cada uma com o dia no nome.
+- Ao ler um documento com o Gemini, o app tambem sugere numero de parcelas, valor da parcela e, se o documento tiver datas fixas, o cronograma completo (vai para Conforme datas). Nada e gravado sem o usuario conferir e salvar.
