@@ -1,4 +1,4 @@
-// VERSAO: v3.20261224.1045
+// VERSAO: v3.20261224.1130
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -174,6 +174,7 @@ function dispatch(p) {
     case "registrarNotificacao": return registrarNotificacao(ss, p);
     case "classificarNotificacao": return classificarNotificacao(ss, p);
     case "ignorarNotificacao": return ignorarNotificacao(ss, p);
+    case "vincularBoletoEmitido": return vincularBoletoEmitido(ss, p);
     case "vincularNotificacao": return vincularNotificacao(ss, p);
     case "classificarNotificacaoConta": return classificarNotificacaoConta(ss, p);
     case "classificarNotificacoesLote": return classificarNotificacoesLote(ss, p);
@@ -440,7 +441,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261224.1045",
+    scriptVersion: "v3.20261224.1130",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -14225,7 +14226,12 @@ function _parseNotificacao(titulo, texto) {
   var mv = full.match(/R\$\s*([\d.]+,\d{2})/);
   if (mv) out.valor = Math.round(parseFloat(mv[1].replace(/\./g, "").replace(",", ".")) * 100) / 100;
   var low = full.toLowerCase();
-  if (/boleto/.test(low)) {
+  if (_ehAvisoBoletoEmitido(titulo, texto)) {
+    // [NOVO 24/12, pedido do Marcus] Aviso de boleto EMITIDO: so avisa, vincula a despesa fixa sem executar.
+    out.tipo = "BOLETO_EMITIDO";
+    var mb = t.match(/^(.+?) emitiu um novo boleto/i) || t.match(/ por (.+?)\.?$/i) || t.match(/^(.+?) - R\$/i);
+    if (mb) out.estab = mb[1].trim();
+  } else if (/boleto/.test(low)) {
     out.tipo = "BOLETO";
   } else if (/transfer[eê]ncia/.test(low) && /recebeu|recebida/.test(low)) {
     out.tipo = "TRANSF_RECEBIDA";
@@ -14266,8 +14272,7 @@ function registrarNotificacao(ss, p) {
   var titulo = String(p.titulo || ""), texto = String(p.texto || "");
   if (!titulo && !texto) throw new Error("notificacao vazia");
   if (!/nubank|nu pagamentos|compra|transfer|boleto|pix/i.test(titulo + " " + texto)) return { ignorada: true };
-  // [NOVO 06/11] Aviso de boleto EMITIDO/recebido para pagar (ainda nao e pagamento): nao entra na fila.
-  if (_ehAvisoBoletoEmitido(titulo, texto)) return { ignorada: true, motivo: "boleto emitido" };
+  // [24/12] Aviso de boleto EMITIDO agora entra na fila como BOLETO_EMITIDO (vincula a despesa fixa, nunca executa).
   var sh = _garantirAbaNotif(ss);
   // hora ORIGINAL da notificacao (nao muda quando o Android republica apos reiniciar)
   var tsMs = Number(p.ts);
@@ -14317,8 +14322,14 @@ function _lerNotificacoesPendentes(ss) {
   var itens = [];
   rows.forEach(function(r, i) {
     if (String(r[10]) !== "PENDENTE") return;
-    if (_ehAvisoBoletoEmitido(String(r[2]), String(r[3]))) return; // [06/11] avisos antigos de boleto emitido somem da fila
     var tipo = String(r[4]), estab = String(r[6]), escopo = String(r[8]), fin = String(r[7]);
+    if (_ehAvisoBoletoEmitido(String(r[2]), String(r[3]))) {
+      // [24/12] Aviso de boleto emitido: so os ultimos 14 dias (os antigos de antes da regra nao voltam a fila).
+      var reB = _parseNotificacao(String(r[2]), String(r[3]));
+      var dB = _notifDataIso(r[9]), lim = new Date(); lim.setDate(lim.getDate() - 14);
+      if (dB < Utilities.formatDate(lim, "America/Sao_Paulo", "yyyy-MM-dd")) return;
+      tipo = "BOLETO_EMITIDO"; estab = reB.estab || estab; escopo = reB.escopo || escopo || "PF"; fin = "";
+    }
     // [03/11] Notificacao gravada antes da regra do debito: relê o tipo pelo texto.
     if (tipo === "CREDITO") {
       var re = _parseNotificacao(String(r[2]), String(r[3]));
@@ -14518,6 +14529,31 @@ function vincularNotificacaoPlano(ss, p) {
   loc.sh.getRange(loc.row, 11).setValue("LANCADA");
   loc.sh.getRange(loc.row, 12).setValue(row);
   return res;
+}
+
+/**
+ * [NOVO 24/12, pedido do Marcus] Aviso de boleto EMITIDO: vincula a uma despesa fixa PROGRAMADA SEM executar
+ * (o pagamento real chega pelo extrato e concilia normalmente). So marca a ocorrencia e, se pedido, atualiza o valor.
+ */
+function vincularBoletoEmitido(ss, p) {
+  var loc = _notifAchar(ss, String(p.key));
+  var r = loc.sh.getRange(loc.row, 1, 1, 12).getValues()[0];
+  if (String(r[10]) !== "PENDENTE") return { ...getData(ss), jaTratada: true };
+  var re = _parseNotificacao(String(r[2]), String(r[3]));
+  var sh = ss.getSheetByName("FLUXO");
+  var row = Number(p.row);
+  if (!row) throw new Error("Escolha a despesa fixa.");
+  var rg = sh.getRange(row, 1, 1, 11).getValues()[0];
+  if (String(rg[COL.STATUS - 1]).toUpperCase() !== "PROGRAMADO") throw new Error("Esse lancamento nao esta mais programado.");
+  var obs = _prepararObsParaJson(rg[COL.OBS - 1]);
+  var valorN = Number(r[5]) || re.valor || 0;
+  obs.boletoEmitido = { em: _notifDataIso(r[9]), valor: valorN || null, de: String(r[6]) || re.estab || "" };
+  sh.getRange(row, COL.OBS).setValue(JSON.stringify(obs));
+  if (p.atualizarValor && valorN > 0) sh.getRange(row, COL.VALOR).setValue(-Math.abs(valorN));
+  loc.sh.getRange(loc.row, 11).setValue("VINCULADA");
+  loc.sh.getRange(loc.row, 12).setValue(row);
+  SpreadsheetApp.flush();
+  return getData(ss);
 }
 
 function ignorarNotificacao(ss, p) {

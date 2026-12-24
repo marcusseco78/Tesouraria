@@ -7838,8 +7838,15 @@ function CardNotificacoes({data,onUpdate}){
   };
   // Sugere lançamentos PROGRAMADOS do plano (fixa, receita, transferência) parecidos
   // com a notificação: nome parecido, valor próximo e data próxima.
+  const vincularBoleto=async(it,cand)=>{
+    let atualizar=false;
+    if(it.valor>0&&Math.abs(cand.valor-it.valor)>0.005) atualizar=window.confirm("O boleto veio com "+fmt(it.valor)+" e o previsto é "+fmt(cand.valor)+".\n\nOK = atualizar o valor previsto para "+fmt(it.valor)+"\nCancelar = manter "+fmt(cand.valor));
+    setBusy(it.key);
+    try{ onUpdate(await api({action:"vincularBoletoEmitido",key:it.key,row:cand.row,atualizarValor:atualizar})); }catch(e){alert(e.message);}
+    setBusy("");
+  };
   const candidatosPlano=it=>{
-    if(!(it.valor>0)) return [];
+    if(!(it.valor>0)&&it.tipo!=="BOLETO_EMITIDO") return [];
     const entrada=it.tipo==="TRANSF_RECEBIDA";
     const est=nrm(estabDe(it)||String(it.texto||"").replace(/R\$\s*[\d.,]+/g," "));
     const palavras=est.split(" ").filter(w=>w.length>=4&&!["pagamento","realizado","sucesso","boleto","para","compra","debito","seguro","seguros"].includes(w));
@@ -7940,10 +7947,13 @@ function CardNotificacoes({data,onUpdate}){
           <button disabled={busy===it.key} onClick={()=>vincDe(it)?vincular(it,vincDe(it)):lancar(it)} style={{flex:1,minHeight:42,borderRadius:12,border:0,background:C.accent,color:"#fff",fontWeight:800,fontSize:14,fontFamily:"inherit"}}>{busy===it.key?"...":(vincDe(it)?"Casar e lançar":"Lançar")}</button>
           <button disabled={busy===it.key} onClick={()=>ignorar(it)} style={{minHeight:42,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontSize:13,fontFamily:"inherit"}}>Ignorar</button></div>
       </div>:<div style={{marginTop:8}}>
-        {(()=>{ const cp=(it.tipo==="DEBITO"||it.tipo==="BOLETO"||it.tipo==="TRANSF_RECEBIDA")?candidatosPlano(it):[]; if(!cp.length) return null;
+        {(()=>{ const boletoEm=it.tipo==="BOLETO_EMITIDO";
+          const cp=(it.tipo==="DEBITO"||it.tipo==="BOLETO"||it.tipo==="TRANSF_RECEBIDA"||boletoEm)?candidatosPlano(it):[];
+          if(boletoEm&&!cp.length) return <div style={{fontSize:12,color:C.textSub,marginBottom:8}}>Não achei despesa fixa parecida no plano. Quando pagar, a conciliação do extrato cuida.</div>;
+          if(!cp.length) return null;
           return <div style={{background:"#fff",border:"1px solid "+C.border,borderRadius:14,padding:10,marginBottom:8}}>
-            <div style={{fontSize:12,fontWeight:700,color:C.textSub,marginBottom:6}}>Já está no plano? Toque para escolher (executa com o valor e a data da notificação):</div>
-            {cp.map(c=><button key={c.row} disabled={busy===it.key} onClick={()=>escolherVinc(it,{tipo:"plano",row:c.row,nome:c.nome,valor:c.valor,data:c.data,cat:c.cat})} style={{display:"flex",justifyContent:"space-between",gap:8,width:"100%",minHeight:38,alignItems:"center",padding:"0 10px",marginBottom:3,borderRadius:12,border:"1px solid "+C.border,background:C.bg,fontFamily:"inherit",fontSize:13,fontWeight:700,textAlign:"left",...((vincDe(it)&&vincDe(it).tipo==="plano"&&vincDe(it).row===c.row)?{border:"2px solid "+C.accent,background:C.accentLight}:{})}}>
+            <div style={{fontSize:12,fontWeight:700,color:C.textSub,marginBottom:6}}>{boletoEm?"É de qual despesa fixa? Só avisa o plano, não executa nada (o pagamento concilia pelo extrato):":"Já está no plano? Toque para escolher (executa com o valor e a data da notificação):"}</div>
+            {cp.map(c=><button key={c.row} disabled={busy===it.key} onClick={()=>boletoEm?vincularBoleto(it,c):escolherVinc(it,{tipo:"plano",row:c.row,nome:c.nome,valor:c.valor,data:c.data,cat:c.cat})} style={{display:"flex",justifyContent:"space-between",gap:8,width:"100%",minHeight:38,alignItems:"center",padding:"0 10px",marginBottom:3,borderRadius:12,border:"1px solid "+C.border,background:C.bg,fontFamily:"inherit",fontSize:13,fontWeight:700,textAlign:"left",...((vincDe(it)&&vincDe(it).tipo==="plano"&&vincDe(it).row===c.row)?{border:"2px solid "+C.accent,background:C.accentLight}:{})}}>
               <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.nome}</span><span style={{whiteSpace:"nowrap",color:C.textSub,fontWeight:600}}>{fmt(c.valor)} · {dd(c.data)}</span></button>)}
           </div>; })()}
         {ehSaidaConta(it)?<div>
@@ -15507,7 +15517,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261224.1045 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.1130 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15638,7 +15648,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261224.1045
+      // HTML v3.20261224.1130
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
