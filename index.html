@@ -8036,7 +8036,7 @@ function calcBalancoCiclo(data,escopo,janOv){
     const u=_sem[_sem.length-1],fimU=new Date(+u.slice(0,4),+u.slice(5,7)-1,+u.slice(8,10)+6);
     jex={inicio:p0,fim:fimU.getFullYear()+"-"+String(fimU.getMonth()+1).padStart(2,"0")+"-"+String(fimU.getDate()).padStart(2,"0")};
   }
-  const dentroJan=d=>d>=jan.inicio&&d<=jan.fim,dentroExt=d=>d>=jex.inicio&&d<=jex.fim;
+  const dentroJan=d=>d>=jan.inicio&&d<=jan.fim;
   const contasAt=(data.contas||[]).filter(c=>c.ativa!==false);
   const contaIdDe=(f)=>{const x=String(f||"CONTA");if(contasAt.some(c=>c.id===x))return x;const u=x.toUpperCase();const tp=u==="CONTA PJ"||u==="PJ"?"PJ":u==="CONTA"||u==="PF"?"PF":null;const c=tp&&contasAt.find(k=>k.tipo===tp);return c?c.id:x;};
   const noEscopo=(f)=>!escopo||contaIdDe(f)===escopo;
@@ -8051,7 +8051,7 @@ function calcBalancoCiclo(data,escopo,janOv){
     // [16/11] Sem acento: o TIPO da fatura e "CARTÃO PF" e nao casava com "CARTAO" (a fatura entrava como despesa fixa).
     const semAc=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
     const tipo=semAc(r.tipo),cat=semAc(r.categoria),v=Number(r.valor)||0;
-    if((cat==="EXTRAORDINARIA"||tipo==="EXTRAORDINARIA")?!dentroExt(d):!dentroJan(d)) return; // extras pela semana, o resto pela data
+    if(!dentroJan(d)) return; // [24/12] so o DCP segue as semanas; extras e fixas seguem a virada do ciclo (data)
     if(tipo.indexOf("CARTAO")===0||cat==="CARTAO") return;          // fatura: as compras entram abaixo
     if(cat==="DCP_PROVISAO"||tipo==="DCP_PROVISAO"||cat==="DCP"||tipo==="DCP") return; // DCP vem do resumo
     // [27/11, achado do Marcus: "perdido vs media" incluia o aporte do cofre da caucao] Aporte/resgate de cofre e
@@ -8077,7 +8077,7 @@ function calcBalancoCiclo(data,escopo,janOv){
       if(!d) return;
       const cat=String(r[5]||"").toUpperCase(),ehDCP=String(r[6]||"").toUpperCase()==="S"||cat==="DCP";
       if(ehDCP) return;
-      if(cat==="EXTRAORDINARIA"?!dentroExt(d):!dentroJan(d)) return;
+      if(!dentroJan(d)) return;
       const it={desc:r[1]+(r[3]&&r[3]!=="1/1"?" ("+r[3]+")":""),valor:Number(r[2])||0,data:d};
       if(cat==="DESPESA FIXA")pushFix(it,r[1]);else (cat==="EXTRAORDINARIA"?ext:car).push(it);
     });
@@ -8127,7 +8127,7 @@ function CardBalancoCiclo({data}){
   return <Card style={{padding:"16px 14px"}}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",padding:"0 2px 8px"}}>
       <Label>Balanço do ciclo · {dm(b.jan.inicio)} a {dm(b.jan.fim)}</Label></div>
-    {b.jex&&(b.jex.inicio!==b.jan.inicio||b.jex.fim!==b.jan.fim)&&<div style={{fontSize:11,color:C.textMuted,padding:"0 2px 8px",marginTop:-4}}>DCP e extras: semanas de {dm(b.jex.inicio)} a {dm(b.jex.fim)}</div>}
+    {b.jex&&(b.jex.inicio!==b.jan.inicio||b.jex.fim!==b.jan.fim)&&<div style={{fontSize:11,color:C.textMuted,padding:"0 2px 8px",marginTop:-4}}>DCP: semanas de {dm(b.jex.inicio)} a {dm(b.jex.fim)}</div>}
     <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:6}}>
       {contasAt.map(c=><Pil key={c.id} on={esc===c.id} onClick={()=>{setEsc(c.id);setAberta("");}}>{c.nome}</Pil>)}
       {contasAt.length>1&&<Pil on={esc==="__todas"} onClick={()=>{setEsc("__todas");setAberta("");}}>Juntas</Pil>}
@@ -15551,7 +15551,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261224.1300 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.1315 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15682,7 +15682,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261224.1300
+      // HTML v3.20261224.1315
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
