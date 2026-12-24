@@ -1,4 +1,4 @@
-// VERSAO: v3.20261224.1430
+// VERSAO: v3.20261224.2040
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -163,6 +163,7 @@ function dispatch(p) {
     case "voltarParaProgramado": return voltarParaProgramado(ss, p);
     case "baixaLote":    return baixaLote(ss, p);
     case "editar":       return editar(ss, p);
+    case "sincronizarRendimento": return sincronizarRendimento(ss, p);
     case "mesclarFaturaComSeguinte": return mesclarFaturaComSeguinte(ss, p);
     case "pagarFaturaAvulso": return pagarFaturaAvulso(ss, p);
     case "agendarRestanteFatura": return agendarRestanteFatura(ss, p);
@@ -442,7 +443,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261224.1430",
+    scriptVersion: "v3.20261224.2040",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -4347,6 +4348,50 @@ function vincularComoEspelho(ss, p) {
   sh.getRange(rowOrigem, COL.OBS).setValue(JSON.stringify(obs));
 
   return criarLadoFaltantePar(ss, { row: rowOrigem, contaFaltante: contaFaltante });
+}
+
+// [NOVO 24/12, pedido do Marcus] Rendimento mensal da conta, igual ao OFX: 1 linha por conta+mes.
+// So vale para extrato que comeca no dia 1 e termina no mesmo mes. Nunca mexe em outro mes;
+// extrato mais antigo que o ja lancado nao altera nada (mes fechado fica fixo).
+function sincronizarRendimento(ss, p) {
+  var conta = String(p.conta || "CONTA");
+  var contaUp = conta.toUpperCase();
+  var dIni = String(p.dataInicio || "").slice(0, 10), dFim = String(p.dataFim || "").slice(0, 10);
+  var valor = Math.abs(Number(p.valor) || 0);
+  if (!(valor > 0) || dIni.slice(8, 10) !== "01" || dIni.slice(0, 7) !== dFim.slice(0, 7) || dFim > _hojeISOBRT()) return { semMudanca: true };
+  var mes = dFim.slice(0, 7);
+  var sh = ss.getSheetByName("FLUXO");
+  var ult = sh.getLastRow();
+  var achada = null;
+  if (ult >= FLUXO_START) {
+    var vals = sh.getRange(FLUXO_START, 1, ult - FLUXO_START + 1, COL.OBS).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var ob = String(vals[i][COL.OBS - 1] || "");
+      if (ob.indexOf("RENDIMENTO_CONTA") < 0) continue;
+      var o; try { o = JSON.parse(ob); } catch (e) { continue; }
+      if (o.tipo === "RENDIMENTO_CONTA" && String(o.conta || "").toUpperCase() === contaUp && String(o.dataFim || "").slice(0, 7) === mes) {
+        achada = { row: FLUXO_START + i, valor: Math.abs(Number(vals[i][COL.VALOR - 1]) || 0), dataFim: String(o.dataFim).slice(0, 10), obs: o };
+        break;
+      }
+    }
+  }
+  if (!achada) {
+    return lancar(ss, { data: dFim, descricao: "RENDIMENTO CONTA", valor: valor, tipo: "DEPOSITO_AVULSO", categoria: "DEPOSITO_AVULSO",
+      forma: conta, status: "EXECUTADO", obs: JSON.stringify({ tipo: "RENDIMENTO_CONTA", conta: contaUp, dataFim: dFim, confirmadoExtrato: true }) });
+  }
+  if (dFim < achada.dataFim) return { semMudanca: true };
+  if (dFim === achada.dataFim && Math.abs(valor - achada.valor) < 0.005) return { semMudanca: true };
+  _PULAR_RECARGA = true;
+  try {
+    if (Math.abs(valor - achada.valor) >= 0.005) editar(ss, { row: achada.row, campo: "VALOR", valor: valor });
+    if (dFim !== achada.dataFim) editar(ss, { row: achada.row, campo: "DATA", valor: dFim });
+  } finally { _PULAR_RECARGA = false; }
+  var o2 = {}; try { o2 = JSON.parse(String(sh.getRange(achada.row, COL.OBS).getValue() || "{}")); } catch (e2) {}
+  o2.tipo = "RENDIMENTO_CONTA"; o2.conta = contaUp; o2.dataFim = dFim; o2.confirmadoExtrato = true;
+  sh.getRange(achada.row, COL.OBS).setValue(JSON.stringify(o2));
+  SpreadsheetApp.flush();
+  if (_MEMO) _MEMO = {};
+  return getData(ss);
 }
 
 function lancar(ss, p) {

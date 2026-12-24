@@ -1301,6 +1301,8 @@ function corDoItem(item, hj){
     : (ehReceita?C.blueLight
     : (ehTransfReceita?(item.valor>0?C.greenLight:"rgba(220,38,38,0.05)"):null)));
   const descCor = ehReceita ? C.blue : null;
+  // [24/12, pedido do Marcus] Rendimento da conta: mesmo verde da caixa da conciliacao.
+  if(obs.tipo==="RENDIMENTO_CONTA") return {cor:C.teal,selo:"● RENDIMENTO",bg:C.tealLight,descCor:C.teal,confirmadoExtrato};
 
   if(ehFatura){
     if(item.status==="EXECUTADO"){
@@ -6680,6 +6682,13 @@ function ConciliarExtratoTab({data,onUpdate,contaInicial,arquivoInicial,chaveFil
       // verdade). Guardado junto do resultado pra sobreviver a troca de aba.
       setResultado({...r, rendimentoDetectado:(lido.rendimento&&lido.rendimento>0)?{
         valor:lido.rendimento, dataInicio:lido.dataInicioPeriodo, dataFim:lido.dataSaldoFinal}:null});
+      // [24/12, pedido do Marcus] Rendimento do mes lancado/atualizado sozinho (so extrato que comeca no dia 1 e fica dentro do mesmo mes).
+      if(lido.rendimento>0&&lido.dataInicioPeriodo&&lido.dataSaldoFinal&&String(lido.dataInicioPeriodo).slice(8,10)==="01"&&String(lido.dataInicioPeriodo).slice(0,7)===String(lido.dataSaldoFinal).slice(0,7)){
+        try{
+          const rs=await api({action:"sincronizarRendimento",conta:String(contaExtrato||"CONTA"),valor:lido.rendimento,dataInicio:String(lido.dataInicioPeriodo).slice(0,10),dataFim:String(lido.dataSaldoFinal).slice(0,10)});
+          if(rs&&!rs.semMudanca) onUpdate(rs);
+        }catch(eR){ console.log("rendimento auto:",eR&&eR.message); }
+      }
       const pre={};
       r.novos.forEach(n=>{
         const s=n.sugestao||{};
@@ -7165,6 +7174,13 @@ function ConciliarExtratoTab({data,onUpdate,contaInicial,arquivoInicial,chaveFil
       {resultado.rendimentoDetectado&&(()=>{
         const {valor,dataInicio,dataFim}=resultado.rendimentoDetectado;
         const fechamento=_ultimoDiaDoMes(dataFim);
+        const jaAuto=_rendimentoDoMes(dataFim);
+        if(!fechamento&&jaAuto){
+          return <div style={{marginBottom:18,padding:"12px 14px",borderRadius:10,background:C.tealLight,border:"1px solid "+C.teal}}>
+            <div style={{fontSize:13,fontWeight:700,color:C.teal}}>✓ Rendimento do mês lançado: {fmt(jaAuto.valor)}</div>
+            <div style={{fontSize:11,color:C.textSub,marginTop:4}}>{dataInicio?fmtD(dataInicio)+" a ":""}{fmtD(dataFim)} · lançado sozinho com o valor do OFX; atualiza a cada extrato do mês e fecha no último dia.</div>
+          </div>;
+        }
         if(!fechamento){
           // [NOVO 10/09] Fora do fechamento do mês -- só informativo, sem
           // nenhum botão de ação. O valor final so vira lançamento quando
@@ -15569,7 +15585,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261224.1430 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.2040 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15700,7 +15716,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261224.1430
+      // HTML v3.20261224.2040
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
