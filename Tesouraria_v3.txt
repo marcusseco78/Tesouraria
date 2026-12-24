@@ -1,4 +1,4 @@
-// VERSAO: v3.20261224.1230
+// VERSAO: v3.20261224.1430
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -442,7 +442,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261224.1230",
+    scriptVersion: "v3.20261224.1430",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -10791,6 +10791,15 @@ function conciliarExtrato(ss, p) {
         var difAbert = _round2(bancoAbert - appAntes);
         var tolAbert = 0.05 + rendPer;
         diagnostico.abertura = { data: inicioPer, banco: bancoAbert, app: appAntes, diferenca: difAbert };
+        // [24/12, pedido do Marcus] Saldo dia a dia (banco x Tesouraria) para rastrear de onde vem a diferenca.
+        var diasTodos = {};
+        txsOk.forEach(function(t) { diasTodos[t.data] = true; });
+        execsConta.forEach(function(r) { if (r.data >= inicioPer) diasTodos[r.data] = true; });
+        diagnostico.porDia = Object.keys(diasTodos).sort().map(function(D) {
+          var bD = bancoAbert + txsOk.filter(function(t) { return t.data <= D; }).reduce(function(a, t) { return a + Number(t.valor); }, 0);
+          var aD = appAntes + execsConta.filter(function(r) { return r.data >= inicioPer && r.data <= D; }).reduce(function(a, r) { return a + r.valor; }, 0);
+          return { data: D, banco: _round2(bD), app: _round2(aD), dif: _round2(bD - aD) };
+        });
         if (Math.abs(difAbert) > tolAbert) {
           diagnostico.erroAnterior = true;
         } else {
