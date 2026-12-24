@@ -7998,6 +7998,12 @@ function CardNotificacoes({data,onUpdate}){
             <button disabled={busy===it.key||(!vincDe(it)&&!entradaLanca(it))} onClick={()=>vincDe(it)?vincularPlano(it,vincDe(it)):lancarConta(it)} style={{flex:1,minHeight:42,borderRadius:12,border:0,background:C.accent,opacity:(!vincDe(it)&&!entradaLanca(it))?0.4:1,color:"#fff",fontWeight:800,fontSize:14,fontFamily:"inherit"}}>{busy===it.key?"...":(vincDe(it)?"Executar no plano":"Lançar na conta")}</button>
             <button disabled={busy===it.key} onClick={()=>ignorar(it)} style={{minHeight:42,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontSize:13,fontFamily:"inherit"}}>Já vi</button></div>
         </div>:
+        it.tipo==="ESTORNO_CARTAO"?<div style={{background:"#fff",border:"1px solid "+C.border,borderRadius:14,padding:10}}>
+          <div style={{fontSize:12,color:C.textSub,marginBottom:8,lineHeight:1.4}}>{it.parKey?"Estorno de compra. A compra original (mesmo valor e loja) ainda está na fila: dá para anular as duas.":"Estorno de compra. A compra original já foi lançada: o crédito vem na fatura; ajuste o lançamento dela se precisar."}</div>
+          <div style={{display:"flex",gap:8}}>
+            {it.parKey&&<button disabled={busy===it.key} onClick={async()=>{setBusy(it.key);try{const r=await api({action:"anularCompraEstornada",key:it.key,parKey:it.parKey});onUpdate(r.parcial?{...data,notificacoes:r.notificacoes}:(r.notificacoes?{...data,notificacoes:r.notificacoes}:r));}catch(e){alert(e.message);}setBusy("");}} style={{flex:1,minHeight:42,borderRadius:12,border:0,background:C.accent,color:"#fff",fontWeight:800,fontSize:14,fontFamily:"inherit"}}>Anular compra e estorno</button>}
+            <button disabled={busy===it.key} onClick={()=>ignorar(it)} style={{minHeight:42,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontSize:13,fontFamily:"inherit"}}>Já vi</button></div>
+        </div>:
         <button disabled={busy===it.key} onClick={()=>setMarc(m=>({...m,[it.key]:!m[it.key]}))} style={{minHeight:40,padding:"0 14px",borderRadius:12,border:"1px solid "+(marc[it.key]?C.accent:C.border),background:marc[it.key]?C.accent:"#fff",color:marc[it.key]?"#fff":C.text,fontWeight:700,fontSize:14,fontFamily:"inherit"}}>{vincDe(it)?(marc[it.key]?"Executar no plano ✓":"Executar no plano"):(marc[it.key]?"Já vi ✓":"Já vi")}</button>}</div>}
       </>}
     </div>)}
@@ -15538,7 +15544,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261224.1150 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.1200 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15669,7 +15675,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261224.1150
+      // HTML v3.20261224.1200
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();

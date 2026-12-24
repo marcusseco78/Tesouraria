@@ -1,4 +1,4 @@
-// VERSAO: v3.20261224.1130
+// VERSAO: v3.20261224.1200
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -175,6 +175,7 @@ function dispatch(p) {
     case "classificarNotificacao": return classificarNotificacao(ss, p);
     case "ignorarNotificacao": return ignorarNotificacao(ss, p);
     case "vincularBoletoEmitido": return vincularBoletoEmitido(ss, p);
+    case "anularCompraEstornada": return anularCompraEstornada(ss, p);
     case "vincularNotificacao": return vincularNotificacao(ss, p);
     case "classificarNotificacaoConta": return classificarNotificacaoConta(ss, p);
     case "classificarNotificacoesLote": return classificarNotificacoesLote(ss, p);
@@ -441,7 +442,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261224.1130",
+    scriptVersion: "v3.20261224.1200",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -14226,7 +14227,16 @@ function _parseNotificacao(titulo, texto) {
   var mv = full.match(/R\$\s*([\d.]+,\d{2})/);
   if (mv) out.valor = Math.round(parseFloat(mv[1].replace(/\./g, "").replace(",", ".")) * 100) / 100;
   var low = full.toLowerCase();
-  if (_ehAvisoBoletoEmitido(titulo, texto)) {
+  if (/estorn/.test(low)) {
+    // [NOVO 24/12, caso real Pagali *Colaedecora] "Compra parcelada estornada / Voce recebeu R$ X da compra feita em DD/MM em LOJA":
+    // e DEVOLUCAO, nao compra. Antes caia em CREDITO e virava compra duplicada.
+    out.tipo = "ESTORNO_CARTAO";
+    var me2 = t.match(/compra feita em \d{2}\/\d{2} em (.+?)\.?$/i);
+    if (me2) out.estab = me2[1].trim();
+    var mf2 = full.match(/final\s+(\d{4})/i);
+    if (mf2) out.final = mf2[1];
+    out.escopo = /empresas/i.test(low) ? "PJ" : "PF";
+  } else if (_ehAvisoBoletoEmitido(titulo, texto)) {
     // [NOVO 24/12, pedido do Marcus] Aviso de boleto EMITIDO: so avisa, vincula a despesa fixa sem executar.
     out.tipo = "BOLETO_EMITIDO";
     var mb = t.match(/^(.+?) emitiu um novo boleto/i) || t.match(/ por (.+?)\.?$/i) || t.match(/^(.+?) - R\$/i);
@@ -14331,12 +14341,24 @@ function _lerNotificacoesPendentes(ss) {
       tipo = "BOLETO_EMITIDO"; estab = reB.estab || estab; escopo = reB.escopo || escopo || "PF"; fin = "";
     }
     // [03/11] Notificacao gravada antes da regra do debito: relê o tipo pelo texto.
+    if (tipo === "CREDITO" && /estorn/i.test(String(r[2]) + " " + String(r[3]))) {
+      // [24/12] Estorno gravado antes da regra: relê como ESTORNO_CARTAO e procura a compra original ainda pendente.
+      var reE = _parseNotificacao(String(r[2]), String(r[3]));
+      tipo = "ESTORNO_CARTAO"; estab = reE.estab || estab; fin = "";
+    }
     if (tipo === "CREDITO") {
       var re = _parseNotificacao(String(r[2]), String(r[3]));
       if (re.tipo === "DEBITO") { tipo = "DEBITO"; estab = re.estab || estab; escopo = re.escopo || escopo; fin = ""; }
     }
     itens.push({ row: i + 2, key: String(r[0]), titulo: String(r[2]), texto: String(r[3]), tipo: tipo, valor: Number(r[5]) || 0,
       estab: estab, final: fin, escopo: escopo, data: _notifDataIso(r[9]) });
+  });
+  // [24/12] Estorno: acha a compra original (mesmo valor e mesma loja) ainda PENDENTE na fila.
+  var nrmE = function(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); };
+  itens.forEach(function(e) {
+    if (e.tipo !== "ESTORNO_CARTAO") return;
+    var par = itens.filter(function(c) { return c.tipo === "CREDITO" && Math.abs(c.valor - e.valor) < 0.005 && e.estab && nrmE(c.estab).indexOf(nrmE(e.estab)) >= 0; })[0];
+    if (par) e.parKey = par.key;
   });
   return { itens: itens.reverse().slice(0, 30), mapa: mapa, contaMapa: contaMapa };
 }
@@ -14554,6 +14576,16 @@ function vincularBoletoEmitido(ss, p) {
   loc.sh.getRange(loc.row, 12).setValue(row);
   SpreadsheetApp.flush();
   return getData(ss);
+}
+
+/** [NOVO 24/12] Estorno de compra: a compra original ainda esta na fila -> as duas somem (compra anulada). */
+function anularCompraEstornada(ss, p) {
+  var a = _notifAchar(ss, String(p.key));
+  var b = _notifAchar(ss, String(p.parKey));
+  if (String(a.sh.getRange(a.row, 11).getValue()) !== "PENDENTE" || String(b.sh.getRange(b.row, 11).getValue()) !== "PENDENTE") return { ...getData(ss), jaTratada: true };
+  a.sh.getRange(a.row, 11).setValue("IGNORADA");
+  b.sh.getRange(b.row, 11).setValue("IGNORADA");
+  return { notificacoes: _lerNotificacoesPendentes(ss) };
 }
 
 function ignorarNotificacao(ss, p) {
