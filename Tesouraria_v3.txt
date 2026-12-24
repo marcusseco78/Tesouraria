@@ -1,4 +1,4 @@
-// VERSAO: v3.20261224.0140
+// VERSAO: v3.20261224.1045
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -440,7 +440,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261224.0140",
+    scriptVersion: "v3.20261224.1045",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -12338,7 +12338,11 @@ function lancarRecorrencia(ss, p) {
         : new Date(yFim, mFim, dia, 12, 0, 0);
       var isoLancCriacao = fmtDateSimple(dataLanc);
       if (!_datasGeradasCriacao) var _datasGeradasCriacao = {};
-      if (dataLanc >= hoje && !_datasGeradasCriacao[isoLancCriacao]) {
+      // [24/12, bug real do Marcus -- ALIMENTOS criada em 17/12 so gerou a partir de 17/01] "hoje" tem hora: criada
+      // depois do meio-dia, a ocorrencia de HOJE (as 12:00) ficava no passado e era pulada. Agora compara pelo DIA.
+      var _hIso = _hojeISOBRT();
+      var hojeIniCriacao = new Date(parseInt(_hIso.slice(0, 4)), parseInt(_hIso.slice(5, 7)) - 1, parseInt(_hIso.slice(8, 10)), 0, 0, 0);
+      if (dataLanc >= hojeIniCriacao && !_datasGeradasCriacao[isoLancCriacao]) {
         _datasGeradasCriacao[isoLancCriacao] = true;
         var descFinal = descBase;
         if (parcTotal > 0) {
