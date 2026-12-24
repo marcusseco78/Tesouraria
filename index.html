@@ -8095,9 +8095,9 @@ function calcBalancoCiclo(data,escopo,janOv){
   const dcpExcesso=temDCP?_r2(dcpUsado-dcpPlanIni):0;
   const soma=l=>_r2(l.reduce((s,x)=>s+x.valor,0));
   const R=soma(rec),F=soma(fix),Dv=soma(div),X=_r2(-soma(exc)),sobraFixa=_r2(R+F+Dv-dcpPlan);
-  const E=soma(ext),V=temDCP?_r2(-dcpExcesso):0,C2=soma(car),G=_r2(-soma(cof));
+  const E=soma(ext),Egan=soma(ext.filter(x=>x.valor>0)),Egas=soma(ext.filter(x=>x.valor<0)),V=temDCP?_r2(-dcpExcesso):0,C2=soma(car),G=_r2(-soma(cof));
   const total=_r2(sobraFixa+E+V+C2);
-  return {dcpExcesso,dcpPlanIni,foraTransf:_r2(foraTransf),jan,jex,rec,fix,ext,car,cof,div,exc,Dv,X,G,R,F,temDCP,dcpPlan,dcpUsado,sobraFixa,E,V,C:C2,total};
+  return {dcpExcesso,dcpPlanIni,foraTransf:_r2(foraTransf),jan,jex,rec,fix,ext,car,cof,div,exc,Dv,X,G,R,F,temDCP,dcpPlan,dcpUsado,sobraFixa,E,Egan,Egas,V,C:C2,total};
 }
 function CardBalancoCiclo({data}){
   const contasAt=useMemo(()=>(data.contas||[]).filter(c=>c.ativa!==false),[data.contas]);
@@ -8120,7 +8120,8 @@ function CardBalancoCiclo({data}){
       det:[["Receitas do ciclo",b.R],["Despesas fixas",b.F]].concat(b.Dv?[["Dívidas e amortizações",b.Dv]]:[]).concat(b.temDCP?[["DCP planejado",-b.dcpPlan]]:[])},
     ...(b.div.length?[{k:"div",t:"Dívidas e amortizações",s:b.div.length+" lançamento"+(b.div.length===1?"":"s")+" no ciclo",v:b.Dv,sinal:true,itens:lista(b.div)}]:[]),
     ...(b.exc.length?[{k:"exc",t:"Excesso nas fixas",s:"Só o que passou do valor cadastrado",v:-b.X,sinal:true,itens:lista(b.exc)}]:[]),
-    {k:"ext",t:"Extraordinárias",s:b.ext.length+" lançamento"+(b.ext.length===1?"":"s"),v:b.E,sinal:true,itens:lista(b.ext)},
+    ...(b.Egan>0?[{k:"extg",t:"Ganhos extraordinários",s:"Vendas e entradas avulsas",v:b.Egan,sinal:true,itens:lista(b.ext.filter(x=>x.valor>0))}]:[]),
+    {k:"ext",t:b.Egan>0?"Gastos extraordinários":"Extraordinárias",s:b.ext.filter(x=>x.valor<0).length+" lançamento"+(b.ext.filter(x=>x.valor<0).length===1?"":"s"),v:b.Egas,sinal:true,itens:lista(b.ext.filter(x=>x.valor<0))},
     ...(b.temDCP?[{k:"dcp",t:"Despesas semanais",s:"DCP: acumulado do ciclo",v:b.V,sinal:true,det:[["Planejado até agora",b.dcpPlanIni],["Usado",-b.dcpUsado]]}]:[]),
     {k:"car",t:"Cartões sem classificação",s:"Compras que não são fixa, DCP nem extraordinária",v:b.C,sinal:true,itens:lista(b.car)}];
   return <Card style={{padding:"16px 14px"}}>
@@ -8183,7 +8184,8 @@ function CardBalancoCiclo({data}){
         {b.X>0&&<Item c={cor.x} t="Excesso nas fixas" v={inteiro(-b.X)}/>}
         {Dabs>0&&<Item c={cor.v} t="Dívidas e amortizações" v={inteiro(-Dabs)}/>}
         {cD>0&&<Item c={cor.d} t="DCP estourado" v={inteiro(-cD)}/>}
-        {cE>0&&<Item c={cor.e} t="Extraordinárias" v={inteiro(-cE)}/>}
+        {b.Egas<0&&<Item c={cor.e} t={b.Egan>0?"Gastos extraordinários":"Extraordinárias"} v={inteiro(b.Egas)}/>}
+        {b.Egan>0&&<Item c={cor.eco} t="Ganhos extraordinários" v={inteiro(b.Egan)}/>}
         {cC>0&&<Item c={cor.c} t="Cartões sem classificação" v={inteiro(-cC)}/>}
         <Item c="transparent" t={b.V>0?"Sobra planejada (com economia do DCP)":"Sobra planejada do ciclo"} v={inteiroSS(b.total)}/>
         {b.G>0&&<Item c={cor.k} t="· já guardada em cofres" v={inteiroSS(b.G)}/>}
@@ -15549,7 +15551,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261224.1250 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.1300 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15680,7 +15682,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261224.1250
+      // HTML v3.20261224.1300
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
