@@ -7878,6 +7878,7 @@ function CardNotificacoes({data,onUpdate}){
     setBusy("");
   };
   const [todas,setTodas]=useState({});
+  const [manualB,setManualB]=useState({}); // key -> {aberto, fixa}
   const [abertas,setAbertas]=useState({}); // [19/11] linha compacta; toca pra abrir as opcoes
   const subDe=it=>{ const cl=c=>c==="DESPESA FIXA"?"Fixa":c==="EXTRAORDINARIA"?"Extra":"DCP"; const v=vincDe(it); return dd(it.data)+(it.tipo==="CREDITO"?" · crédito "+(it.escopo==="PJ"?"PJ":(it.final?it.final:"PF")):it.tipo==="DEBITO"?" · débito "+(it.escopo==="PJ"?"PJ":"PF"):"")+(v?" · casa com "+v.nome+((it.tipo==="CREDITO"||ehSaidaConta(it))?" · "+cl(catDe(it)):""):((it.tipo==="CREDITO"||ehSaidaConta(it))?" · "+cl(catDe(it)):"")); };
   const nrm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
@@ -7949,11 +7950,31 @@ function CardNotificacoes({data,onUpdate}){
       </div>:<div style={{marginTop:8}}>
         {(()=>{ const boletoEm=it.tipo==="BOLETO_EMITIDO";
           const cp=(it.tipo==="DEBITO"||it.tipo==="BOLETO"||it.tipo==="TRANSF_RECEBIDA"||boletoEm)?candidatosPlano(it):[];
-          if(boletoEm&&!cp.length) return <div style={{fontSize:12,color:C.textSub,marginBottom:8}}>Não achei despesa fixa parecida no plano. Quando pagar, a conciliação do extrato cuida.</div>;
+          if(boletoEm){
+            const m=manualB[it.key]||{};
+            const fixas=(data.recorr||[]).filter(r=>String(r[6]).toUpperCase()!=="N"&&r[6]!==false&&String(r[7]||"").toUpperCase()==="DESPESA FIXA"&&String(r[9]||"FLUXO").toUpperCase()==="FLUXO").map(r=>String(r[0]));
+            const ocorr=m.fixa?(data.fluxo||[]).filter(f=>f.status==="PROGRAMADO"&&String(f.descricao||"").toUpperCase().trim()===m.fixa.toUpperCase().trim()).sort((a,b)=>String(a.data).localeCompare(String(b.data))).slice(0,12):[];
+            return <div style={{background:"#fff",border:"1px solid "+C.border,borderRadius:14,padding:10,marginBottom:8}}>
+              <div style={{fontSize:12,fontWeight:700,color:C.textSub,marginBottom:6}}>{cp.length?"É de qual despesa fixa? Só avisa o plano, não executa nada (o pagamento concilia pelo extrato):":"Não achei despesa fixa parecida no plano."}</div>
+              {cp.map(c=><button key={c.row} disabled={busy===it.key} onClick={()=>vincularBoleto(it,c)} style={{display:"flex",justifyContent:"space-between",gap:8,width:"100%",minHeight:38,alignItems:"center",padding:"6px 10px",marginBottom:6,borderRadius:10,border:"1px solid "+C.border,background:C.surface,fontFamily:"inherit",fontSize:13,fontWeight:700,textAlign:"left",cursor:"pointer"}}>
+                <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.nome}</span><span style={{whiteSpace:"nowrap",color:C.textSub,fontWeight:600}}>{fmt(c.valor)} · {dd(c.data)}</span></button>)}
+              <button type="button" onClick={()=>setManualB(s=>({...s,[it.key]:{aberto:!m.aberto,fixa:m.fixa}}))} style={{width:"100%",minHeight:40,borderRadius:10,border:"1px dashed "+C.accent,background:"#fff",color:C.accent,fontWeight:700,fontSize:13,fontFamily:"inherit",cursor:"pointer"}}>{m.aberto?"Fechar lista":"Parear com outra despesa fixa…"}</button>
+              {m.aberto&&<div style={{marginTop:8}}>
+                <div style={{display:"flex",flexWrap:"wrap",gap:5,marginBottom:8}}>
+                  {fixas.map(nm=><button key={nm} type="button" onClick={()=>setManualB(s=>({...s,[it.key]:{aberto:true,fixa:nm}}))} style={{minHeight:34,padding:"0 10px",borderRadius:16,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",background:m.fixa===nm?C.accent:C.borderLight,color:m.fixa===nm?"#fff":C.textMuted}}>{nm}</button>)}
+                </div>
+                {m.fixa&&<div>
+                  <div style={{fontSize:11,fontWeight:700,color:C.textMuted,marginBottom:4}}>{ocorr.length?"QUAL DESSAS JÁ PROGRAMADAS É ESSA?":"NENHUMA OCORRÊNCIA PROGRAMADA ACHADA"}</div>
+                  {ocorr.map(f=><button key={f.row} disabled={busy===it.key} onClick={()=>vincularBoleto(it,{row:f.row,nome:m.fixa,valor:Math.abs(f.valor),data:String(f.data).slice(0,10)})} style={{display:"flex",justifyContent:"space-between",width:"100%",minHeight:38,alignItems:"center",padding:"6px 10px",marginBottom:6,borderRadius:10,border:"1px solid "+C.border,background:C.surface,fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>
+                    <span>{dd(String(f.data).slice(0,10))}</span><span style={{color:C.textSub,fontWeight:600}}>{fmt(Math.abs(f.valor))}</span></button>)}
+                </div>}
+              </div>}
+            </div>;
+          }
           if(!cp.length) return null;
           return <div style={{background:"#fff",border:"1px solid "+C.border,borderRadius:14,padding:10,marginBottom:8}}>
-            <div style={{fontSize:12,fontWeight:700,color:C.textSub,marginBottom:6}}>{boletoEm?"É de qual despesa fixa? Só avisa o plano, não executa nada (o pagamento concilia pelo extrato):":"Já está no plano? Toque para escolher (executa com o valor e a data da notificação):"}</div>
-            {cp.map(c=><button key={c.row} disabled={busy===it.key} onClick={()=>boletoEm?vincularBoleto(it,c):escolherVinc(it,{tipo:"plano",row:c.row,nome:c.nome,valor:c.valor,data:c.data,cat:c.cat})} style={{display:"flex",justifyContent:"space-between",gap:8,width:"100%",minHeight:38,alignItems:"center",padding:"0 10px",marginBottom:3,borderRadius:12,border:"1px solid "+C.border,background:C.bg,fontFamily:"inherit",fontSize:13,fontWeight:700,textAlign:"left",...((vincDe(it)&&vincDe(it).tipo==="plano"&&vincDe(it).row===c.row)?{border:"2px solid "+C.accent,background:C.accentLight}:{})}}>
+            <div style={{fontSize:12,fontWeight:700,color:C.textSub,marginBottom:6}}>{"Já está no plano? Toque para escolher (executa com o valor e a data da notificação):"}</div>
+            {cp.map(c=><button key={c.row} disabled={busy===it.key} onClick={()=>escolherVinc(it,{tipo:"plano",row:c.row,nome:c.nome,valor:c.valor,data:c.data,cat:c.cat})} style={{display:"flex",justifyContent:"space-between",gap:8,width:"100%",minHeight:38,alignItems:"center",padding:"0 10px",marginBottom:3,borderRadius:12,border:"1px solid "+C.border,background:C.bg,fontFamily:"inherit",fontSize:13,fontWeight:700,textAlign:"left",...((vincDe(it)&&vincDe(it).tipo==="plano"&&vincDe(it).row===c.row)?{border:"2px solid "+C.accent,background:C.accentLight}:{})}}>
               <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.nome}</span><span style={{whiteSpace:"nowrap",color:C.textSub,fontWeight:600}}>{fmt(c.valor)} · {dd(c.data)}</span></button>)}
           </div>; })()}
         {ehSaidaConta(it)?<div>
@@ -15517,7 +15538,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261224.1130 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.1150 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15648,7 +15669,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261224.1130
+      // HTML v3.20261224.1150
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
