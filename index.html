@@ -7119,8 +7119,11 @@ function ConciliarExtratoTab({data,onUpdate,contaInicial,arquivoInicial,chaveFil
           <div style={{fontSize:13,fontWeight:700,color:"#B45309",marginBottom:4}}>
             ⚠️ Saldo não bate em {fmtD(cs.data)}
           </div>
-          <div style={{fontSize:11,color:"#B45309",marginBottom:8}}>
-            Banco: {fmt(cs.saldoBanco)} · App: {fmt(saldoAppAj)}{ajusteRend>0&&" (já com o rendimento do mês)"} · Diferença: {fmt(diferencaAj)}
+          <div style={{fontSize:13,color:C.text,marginBottom:10,fontVariantNumeric:"tabular-nums"}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8}}><span>Banco</span><b>{fmt(cs.saldoBanco)}</b></div>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,marginTop:2}}><span>Tesouraria</span><b>{fmt(saldoAppAj)}</b></div>
+            {ajusteRend>0&&<div style={{fontSize:11,color:C.textSub,textAlign:"right"}}>já com o rendimento do mês</div>}
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,marginTop:6,paddingTop:6,borderTop:"1px solid #F59E0B",color:"#B45309",fontWeight:800}}><span>Diferença</span><span>{fmt(diferencaAj)}</span></div>
           </div>
           {(()=>{
             // [NOVO 08/10, pedido do Marcus] Diagnóstico pelo saldo do banco --
@@ -7133,9 +7136,11 @@ function ConciliarExtratoTab({data,onUpdate,contaInicial,arquivoInicial,chaveFil
               const mudou=Math.abs(Math.abs(Number(diferencaAj)||0)-Math.abs(Number(dg.abertura.diferenca)||0))>0.06;
               return <div style={caixa}>
                 {mudou
-                  ?<div><b>Há divergência dentro do período</b> ({fmtD(dg.abertura.data)} a {fmtD(cs.data)}): diferença de {fmt(dg.abertura.diferenca)} na abertura e {fmt(diferencaAj)} no fim.</div>
+                  ?<div style={{fontVariantNumeric:"tabular-nums"}}><b>Há divergência no período</b> ({fmtD(dg.abertura.data)} a {fmtD(cs.data)})
+                    <div style={{display:"flex",justifyContent:"space-between",gap:8,marginTop:4}}><span>Abertura ({fmtD(dg.abertura.data)})</span><b>{fmt(dg.abertura.diferenca)}</b></div>
+                    <div style={{display:"flex",justifyContent:"space-between",gap:8}}><span>Final ({fmtD(cs.data)})</span><b>{fmt(diferencaAj)}</b></div></div>
                   :<div><b>✓ Sem erro nos lançamentos de {fmtD(dg.abertura.data)} a {fmtD(cs.data)}.</b></div>}
-                <div style={{marginTop:4}}>Próximo OFX a conferir: <b>até {fmtD(diaAntes(dg.abertura.data))}</b></div>
+                <div style={{marginTop:6,paddingTop:6,borderTop:"1px solid #F59E0B55"}}>Próximo OFX a conferir: <b>até {fmtD(diaAntes(dg.abertura.data))}</b></div>
               </div>;
             }
             const pd=dg.primeiroDiaDivergente;
@@ -15544,7 +15549,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261224.1230 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.1250 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15675,7 +15680,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261224.1230
+      // HTML v3.20261224.1250
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
