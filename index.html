@@ -6128,6 +6128,30 @@ function PreviaAppExtrato({n,previa,numero,envelopes,contas,cartoes,data,despesa
           {categoriasPorSinal(n.valor).map(c=><Pilula key={c} grande editavel ativa={previa.categoria===c} onClick={()=>onMudar({...previa,categoria:c})}>{rotuloCategoriaPillGrande(c)}</Pilula>)}
         </div>
         {!previa.categoria&&<div style={{fontSize:9,color:C.red,marginBottom:6}}>Escolha uma categoria (obrigatório pra mesclar).</div>}
+        {/* [NOVO 24/12, pedido do Marcus -- 13o do HDWC] Receita que e esporadica de uma FONTE cadastrada
+            (aba Receitas): lanca ja dentro da fonte, pareada com este item do extrato. */}
+        {previa.categoria==="RECEITA"&&(()=>{
+          const opcoes=[];
+          (data.fontesReceita||[]).forEach(f=>(f.modos||[]).forEach(m=>{ if(m.tipoRecorrencia==="ESPORADICA"&&m.ativo!==false) opcoes.push({nome:f.nome,modoId:m.id}); }));
+          if(!opcoes.length) return null;
+          const norm=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+          const txt=norm(previa.apelido)+norm(n.descricao);
+          const sug=opcoes.find(o=>norm(o.nome).length>=2&&txt.indexOf(norm(o.nome))>=0);
+          const sel=previa.fonteReceita;
+          return <div style={{marginBottom:8,paddingTop:6,borderTop:"1px dashed "+cor.cor}}>
+            <div style={{fontSize:9,color:C.textMuted,fontWeight:700,marginBottom:4}}>É UMA RECEITA ESPORÁDICA DE UMA FONTE?</div>
+            <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+              <button type="button" onClick={()=>onMudar({...previa,fonteReceita:null})}
+                style={{padding:"5px 10px",borderRadius:16,fontSize:11,fontWeight:700,border:"none",cursor:"pointer",background:!sel?C.accent:C.borderLight,color:!sel?"#fff":C.textMuted}}>Não</button>
+              {opcoes.map(o=>{const ativa=sel&&sel.modoId===o.modoId&&sel.nome===o.nome;const ehSug=sug&&sug.modoId===o.modoId&&sug.nome===o.nome;
+                return <button key={o.nome+o.modoId} type="button" onClick={()=>onMudar({...previa,fonteReceita:{nome:o.nome,modoId:o.modoId}})}
+                  style={{padding:"5px 10px",borderRadius:16,fontSize:11,fontWeight:700,cursor:"pointer",border:ehSug&&!ativa?"1px dashed "+C.accent:"none",background:ativa?C.accent:C.borderLight,color:ativa?"#fff":C.textMuted}}>{o.nome}{ehSug&&!ativa?" ★":""}</button>;})}
+            </div>
+            {sel&&<div style={{fontSize:10,color:C.accent,background:C.accentLight,borderRadius:6,padding:"6px 8px",marginTop:6}}>
+              Vai entrar em Receitas como esporádica de {sel.nome}, pareada com este item do extrato.
+            </div>}
+          </div>;
+        })()}
         {/* [NOVO 03/09, pedido do Marcus -- caso real: PIX pra psicóloga que
             já é recorrência cadastrada, só sem o alias bancário certo] Ao
             marcar Despesa Fixa, oferece reconhecer isso como uma recorrência
@@ -6911,6 +6935,9 @@ function ConciliarExtratoTab({data,onUpdate,contaInicial,arquivoInicial,chaveFil
             // substitui) o mesmo texto, então nenhuma tela mais pode discordar.
             const descFinal=(previa.apelido||"").trim()?previa.apelido.trim().toUpperCase():n.descricao;
             if(previa.apelido&&previa.apelido.trim()) obsNovo.apelido=previa.apelido.trim().toUpperCase();
+            // [24/12] Receita esporadica de uma fonte: marcador igual ao do lancamento feito na aba Receitas.
+            const fonteRec=previa.categoria==="RECEITA"?previa.fonteReceita:null;
+            if(fonteRec) obsNovo.fonteMarcador="FONTE_RECEITA:"+String(fonteRec.nome).toUpperCase().replace(/[^A-Z0-9_ ]/g,"").replace(/ /g,"")+":"+fonteRec.modoId+":"+n.data;
             itensLote.push({data:n.data,descricao:descFinal,valor:Number(n.valor),tipo:previa.categoria,
               categoria:previa.categoria,forma:contaExtrato||"CONTA",status:"EXECUTADO",
               obs:Object.keys(obsNovo).length?JSON.stringify(obsNovo):""});
@@ -15480,7 +15507,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261223.2030 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.0140 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15611,7 +15638,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261223.2030
+      // HTML v3.20261224.0140
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
