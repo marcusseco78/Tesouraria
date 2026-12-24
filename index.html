@@ -7756,7 +7756,7 @@ function calcOrcamento(data,escopo){
 }
 function CardNotificacoes({data,onUpdate}){
   const nt=data.notificacoes||{itens:[],mapa:{}};
-  const itens=nt.itens||[];
+  const itens=(nt.itens||[]).map(it=>it.tipo==="ESTORNO_CARTAO"?{...it,tipo:"CREDITO",estorno:true}:it); // [24/12] estorno entra no mesmo fluxo da compra (lanca na fatura como "ESTORNO ...")
   const cartoes=(data.cartoes||[]).filter(c=>c.ativo);
   const [sel,setSel]=useState({});
   const [marc,setMarc]=useState({});
@@ -7880,7 +7880,7 @@ function CardNotificacoes({data,onUpdate}){
   const [todas,setTodas]=useState({});
   const [manualB,setManualB]=useState({}); // key -> {aberto, fixa}
   const [abertas,setAbertas]=useState({}); // [19/11] linha compacta; toca pra abrir as opcoes
-  const subDe=it=>{ const cl=c=>c==="DESPESA FIXA"?"Fixa":c==="EXTRAORDINARIA"?"Extra":"DCP"; const v=vincDe(it); return dd(it.data)+(it.tipo==="CREDITO"?" · crédito "+(it.escopo==="PJ"?"PJ":(it.final?it.final:"PF")):it.tipo==="DEBITO"?" · débito "+(it.escopo==="PJ"?"PJ":"PF"):"")+(v?" · casa com "+v.nome+((it.tipo==="CREDITO"||ehSaidaConta(it))?" · "+cl(catDe(it)):""):((it.tipo==="CREDITO"||ehSaidaConta(it))?" · "+cl(catDe(it)):"")); };
+  const subDe=it=>{ const cl=c=>c==="DESPESA FIXA"?"Fixa":c==="EXTRAORDINARIA"?"Extra":"DCP"; const v=vincDe(it); return dd(it.data)+(it.tipo==="CREDITO"?(it.estorno?" · ESTORNO ":" · crédito ")+(it.escopo==="PJ"?"PJ":(it.final?it.final:"PF")):it.tipo==="DEBITO"?" · débito "+(it.escopo==="PJ"?"PJ":"PF"):"")+(v?" · casa com "+v.nome+((it.tipo==="CREDITO"||ehSaidaConta(it))?" · "+cl(catDe(it)):""):((it.tipo==="CREDITO"||ehSaidaConta(it))?" · "+cl(catDe(it)):"")); };
   const nrm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
   const candidatosDe=it=>{
     const cartao=cartaoDe(it); if(!cartao) return {top:[],all:[]};
@@ -15544,7 +15544,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261224.1200 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261224.1230 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15675,7 +15675,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261224.1200
+      // HTML v3.20261224.1230
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
