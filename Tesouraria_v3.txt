@@ -1,4 +1,4 @@
-// VERSAO: v3.20261224.2040
+// VERSAO: v3.20261224.2200
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -443,7 +443,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261224.2040",
+    scriptVersion: "v3.20261224.2200",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -10768,7 +10768,8 @@ function conciliarExtrato(ss, p) {
   });
   SpreadsheetApp.flush();
 
-  var aguardando = candidatos.filter(function(c) { return !usados[c.row]; });
+  // [24/12] Rendimento da conta nao tem linha no OFX: nunca fica "sem par" (ja aparece na caixa verde).
+  var aguardando = candidatos.filter(function(c) { return !usados[c.row] && !(c.obs && String(c.obs.tipo || "") === "RENDIMENTO_CONTA") && String(c.desc || c.descricao || "").toUpperCase().indexOf("RENDIMENTO CONTA") !== 0; });
 
   // [15/08, PORTADO -- pedido do Marcus] Sugestao de vinculo ("Já existe no
   // histórico, só com outro nome?") tambem passa a usar o motor unico --
