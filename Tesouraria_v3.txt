@@ -1,4 +1,4 @@
-// VERSAO: v3.20261224.2230
+// VERSAO: v3.20261226.1900
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -443,7 +443,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261224.2230",
+    scriptVersion: "v3.20261226.1900",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -14442,7 +14442,9 @@ function classificarNotificacao(ss, p) {
   if (!cartao) throw new Error("escolha o cartao");
   // grava o vinculo final-do-cartao -> cartao (so uma vez)
   _setConfig(ss.getSheetByName("CONFIG"), "NOTIF_CARTAO_" + _notifChaveCartao(item), cartao);
+  var nParc = Math.min(24, Math.max(1, parseInt(p.parcelas) || 1)); // [26/12] o aviso nao traz parcelas: o Marcus escolhe
   var cat = String(p.categoria || "DCP").toUpperCase();
+  if (nParc > 1 && cat === "DCP") cat = "EXTRAORDINARIA"; // DCP e so a vista
   var desc = String(p.descricao || item.estab || "COMPRA").toUpperCase();
   if (ehEstorno && desc.indexOf("ESTORNO") !== 0) desc = "ESTORNO " + desc; // [24/12] mesmo nome da compra, com ESTORNO antes
   // marca ANTES: o getData que o lancarCartao devolve ja sai sem este item na fila
@@ -14453,7 +14455,7 @@ function classificarNotificacao(ss, p) {
   var res;
   try {
     // [CORRIGIDO 05/11] compra no cartao e NEGATIVA na aba do cartao (antes ia positiva e entrava como credito no DCP)
-    res = lancarCartao(ss, { cartao: cartao, descricao: desc, valor: ehEstorno ? Math.abs(item.valor) : -Math.abs(item.valor), parcelas: 1, categoria: cat, dcp: cat === "DCP" ? "S" : "N", data_compra: item.data, envelopeId: p.envelopeId });
+    res = lancarCartao(ss, { cartao: cartao, descricao: desc, valor: ehEstorno ? Math.abs(item.valor) : -Math.abs(item.valor), parcelas: nParc, categoria: cat, dcp: cat === "DCP" ? "S" : "N", data_compra: item.data, envelopeId: p.envelopeId });
   } catch (eL) {
     loc.sh.getRange(loc.row, 11).setValue("PENDENTE");
     throw eL;
@@ -14553,7 +14555,7 @@ function classificarNotificacoesLote(ss, p) {
           vincularNotificacao(ss, { key: it.key, cartao: it.cartao, row: it.row });
           if (it.cartao) cartoes[String(it.cartao).toUpperCase()] = true;
         } else {
-          classificarNotificacao(ss, { key: it.key, cartao: it.cartao, categoria: it.categoria, envelopeId: it.envelopeId });
+          classificarNotificacao(ss, { key: it.key, cartao: it.cartao, categoria: it.categoria, envelopeId: it.envelopeId, parcelas: it.parcelas });
           if (it.cartao) cartoes[String(it.cartao).toUpperCase()] = true;
         }
         feitos++;
