@@ -1,4 +1,4 @@
-// VERSAO: v3.20261226.1900
+// VERSAO: v3.20261227.2100
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -443,7 +443,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261226.1900",
+    scriptVersion: "v3.20261227.2100",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -14285,7 +14285,11 @@ function _parseNotificacao(titulo, texto) {
   var mv = full.match(/R\$\s*([\d.]+,\d{2})/);
   if (mv) out.valor = Math.round(parseFloat(mv[1].replace(/\./g, "").replace(",", ".")) * 100) / 100;
   var low = full.toLowerCase();
-  if (/estorn/.test(low)) {
+  if (/negad[ao]/.test(low) || /verifica[cç][aã]o de compra/.test(low)) {
+    // [NOVO 27/12, caso real Airbnb] "Compra NEGADA" e "Verificacao de compra online" NAO sao compra: so a APROVADA e.
+    // Antes as tres notificacoes da mesma compra viravam tres cartoes a classificar.
+    out.tipo = "OUTRO";
+  } else if (/estorn/.test(low)) {
     // [NOVO 24/12, caso real Pagali *Colaedecora] "Compra parcelada estornada / Voce recebeu R$ X da compra feita em DD/MM em LOJA":
     // e DEVOLUCAO, nao compra. Antes caia em CREDITO e virava compra duplicada.
     out.tipo = "ESTORNO_CARTAO";
