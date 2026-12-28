@@ -13380,6 +13380,12 @@ function NovoDoCSV({item, cartao, onUpdate, onResolvido, onVinculado, onNovaLinh
       <input type="number" min="1" value={parc} onChange={e=>setParc(e.target.value)} placeholder="Parc."
         style={{width:64,padding:"7px 9px",borderRadius:7,border:"1px solid "+C.border,fontSize:13,fontFamily:"inherit",textAlign:"center"}}/>
     </div>
+    {item.amount>0&&item.parcela==="1/1"&&<div style={{marginBottom:6}}>
+      <div style={{fontSize:11,fontWeight:700,color:C.textSub,marginBottom:4}}>ESTORNO DE COMPRA PARCELADA? O banco devolve uma parcela por fatura.</div>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+        {[1,2,3,4,5,6,10,12].map(n=>{const on=(parseInt(parc)||1)===n; return <button key={n} onClick={()=>setParc(String(n))} style={{minHeight:36,padding:"0 12px",borderRadius:18,border:"1px solid "+(on?C.accent:C.border),background:on?C.accent:"#fff",color:on?"#fff":C.text,fontWeight:700,fontSize:13,fontFamily:"inherit"}}>{n+"x"}</button>;})}</div>
+      {(parseInt(parc)||1)>1&&<div style={{fontSize:11,color:"#B45309",marginTop:4,fontWeight:700}}>Entra a 1ª parcela (confirmada pelo banco) e as outras {(parseInt(parc)||1)-1} ficam previstas, de {valor} cada, nas próximas faturas. O valor acima é o de CADA parcela.</div>}
+    </div>}
     <PilulasCategoria categorias={["DCP","DESPESA FIXA","EXTRAORDINARIA","IMPOSTO","INVESTIMENTO","DIVIDA_PARCELADA","DIVIDA_NAO_PARCELADA"]} valor={cat} onChange={setCat}/>
     {!cat&&<div style={{fontSize:10,color:C.red,marginTop:-4,marginBottom:6}}>Escolha uma categoria.</div>}
     {envelopes.length>0&&<select value={envelopeId} onChange={e=>setEnvelopeId(e.target.value)}
@@ -15594,7 +15600,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261227.2100 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261227.2130 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15725,7 +15731,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261227.2100
+      // HTML v3.20261227.2130
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();
