@@ -1,4 +1,4 @@
-// VERSAO: v3.20261228.1330
+// VERSAO: v3.20261228.1345
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -443,7 +443,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261228.1330",
+    scriptVersion: "v3.20261228.1345",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -1234,7 +1234,10 @@ function vincularCompraCartao(ss, p) {
   }
   const totalAtual = _parcelaTotal(parcelaAtual);
   const totalCsv = _parcelaTotal(p.parcelaCsv);
-  if (totalAtual != null && totalCsv != null && totalAtual !== totalCsv) {
+  // [28/12, caso Colaedecora] Linha de ESTORNO do banco nao informa parcela (vem "1/1"), mas o estorno
+  // de uma compra parcelada e lancado 1/N no app (um credito por fatura): nao e divergencia.
+  var ehEstornoSemParcela = /estorno/i.test(String(p.descricaoCsv || "")) && String(p.parcelaCsv || "1/1") === "1/1";
+  if (!ehEstornoSemParcela && totalAtual != null && totalCsv != null && totalAtual !== totalCsv) {
     throw new Error("O CSV indica " + p.parcelaCsv + " mas essa compra ja esta lancada como " + parcelaAtual +
       " -- os totais de parcela nao batem. Corrigir isso mudaria as proximas parcelas ja geradas, entao nao faco automatico. Ajuste manualmente antes de vincular (editar o item ou usar Regerar/Apagar, conforme o caso).");
   }
@@ -1273,7 +1276,10 @@ function vincularCompraCartao(ss, p) {
   // a descricao JA limpa de outras linhas, nunca bate). Parcela ja e
   // campo proprio (coluna PARCELA), nao precisa duplicar no texto.
   sh.getRange(row, COL_CARTAO.DESCRICAO).setValue(_limparParcelaTitulo(String(p.descricaoCsv || "")).toUpperCase());
-  sh.getRange(row, COL_CARTAO.VALOR_PARCELA).setValue((-1) * Math.abs(Number(p.valorCsv)));
+  // [28/12] Credito (estorno) fica POSITIVO na aba do cartao; compra fica negativa. Antes virava sempre negativo.
+  var valorAtualVinc = Number(sh.getRange(row, COL_CARTAO.VALOR_PARCELA).getValue()) || 0;
+  var ehCreditoVinc = valorAtualVinc > 0 || /estorno/i.test(String(p.descricaoCsv || ""));
+  sh.getRange(row, COL_CARTAO.VALOR_PARCELA).setValue((ehCreditoVinc ? 1 : -1) * Math.abs(Number(p.valorCsv)));
   sh.getRange(row, COL_CARTAO.DATA_COMPRA).setValue(parseDateBRT(String(p.dataCsv).slice(0, 10)));
   sh.getRange(row, COL_CARTAO.OBS).setValue(JSON.stringify(obs));
 
