@@ -7877,10 +7877,10 @@ function CardNotificacoes({data,onUpdate}){
       const tv=fe.modo.transfVinculada;
       if(tv&&tv.ativo&&tv.contaDestino&&tv.contaDestino!==conta){
         const dest=(data.contas||[]).find(c=>c.id===tv.contaDestino);
-        const r=window.prompt("Transferir quantos % de "+fmt(it.valor)+" para "+((dest&&dest.nome)||tv.contaDestino)+"?\n(0 = não transferir)",String(Number(tv.percentual)||0));
+        const r=window.prompt("Criar a transferência PREVISTA (não executa) de quantos % de "+fmt(it.valor)+" para "+((dest&&dest.nome)||tv.contaDestino)+"?\n(0 = não criar)",String(Number(tv.percentual)||0));
         const pct=Number(String(r||"0").replace(",","."))||0;
         const v=Math.round(it.valor*(pct/100)*100)/100;
-        if(v>0) onUpdate(await api({action:"lancarTransferenciaEspelhada",data:it.data,valor:v,contaOrigem:conta,contaDestino:tv.contaDestino,intencao:tv.intencao||"LUCROS"}));
+        if(v>0) onUpdate(await api({action:"lancarTransferenciaEspelhada",data:it.data,valor:v,contaOrigem:conta,contaDestino:tv.contaDestino,intencao:tv.intencao||"LUCROS",status:"PROGRAMADO"}));
       }
     }catch(e){alert(e.message);}
     setBusy("");
@@ -15688,7 +15688,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261230.1900 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261230.1910 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15819,7 +15819,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261230.1900
+      // HTML v3.20261230.1910
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();

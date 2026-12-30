@@ -1,4 +1,4 @@
-// VERSAO: v3.20261230.1900
+// VERSAO: v3.20261230.1910
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -445,7 +445,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261230.1900",
+    scriptVersion: "v3.20261230.1910",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
