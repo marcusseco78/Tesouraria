@@ -7864,6 +7864,27 @@ function CardNotificacoes({data,onUpdate}){
   // Sugere lançamentos PROGRAMADOS do plano (fixa, receita, transferência) parecidos
   // com a notificação: nome parecido, valor próximo e data próxima.
   // [30/12] Tocar numa despesa so ESCOLHE; o painel pergunta o que ajustar (valor, data, os dois ou nenhum) e confirma.
+  // [30/12] Deposito como receita de fonte esporadica (ex.: HSI esporadico).
+  const [recEsp,setRecEsp]=useState({}); // key -> {aberto,modo}
+  const modosEsp=(data.fontesReceita||[]).flatMap(f=>(f.modos||[]).filter(m=>m.tipoRecorrencia==="ESPORADICA"&&m.ativo).map(m=>({fonteNome:f.nome,modo:m})));
+  const lancarReceitaEsp=async it=>{
+    const st=recEsp[it.key]||{}; const fe=modosEsp.find(x=>x.modo.id===st.modo); const conta=contaDe(it);
+    if(!fe){alert("Escolha a fonte.");return;} if(!conta){alert("Escolha a conta.");return;}
+    const nomeNorm=String(fe.fonteNome).toUpperCase().replace(/[^A-Z0-9_ ]/g,"").replace(/ /g,"");
+    setBusy(it.key);
+    try{
+      onUpdate(await api({action:"classificarNotificacaoReceita",key:it.key,conta,descricao:(fe.fonteNome+" (ESPORÁDICA)").toUpperCase(),obs:"FONTE_RECEITA:"+nomeNorm+":"+fe.modo.id+":"+it.data}));
+      const tv=fe.modo.transfVinculada;
+      if(tv&&tv.ativo&&tv.contaDestino&&tv.contaDestino!==conta){
+        const dest=(data.contas||[]).find(c=>c.id===tv.contaDestino);
+        const r=window.prompt("Transferir quantos % de "+fmt(it.valor)+" para "+((dest&&dest.nome)||tv.contaDestino)+"?\n(0 = não transferir)",String(Number(tv.percentual)||0));
+        const pct=Number(String(r||"0").replace(",","."))||0;
+        const v=Math.round(it.valor*(pct/100)*100)/100;
+        if(v>0) onUpdate(await api({action:"lancarTransferenciaEspelhada",data:it.data,valor:v,contaOrigem:conta,contaDestino:tv.contaDestino,intencao:tv.intencao||"LUCROS"}));
+      }
+    }catch(e){alert(e.message);}
+    setBusy("");
+  };
   const [ajusteB,setAjusteB]=useState({}); // key -> {cand,valor,data,dataVal}
   const [novoB,setNovoB]=useState({}); // key -> {aberto,cat,data}
   const vincularBoleto=(it,cand)=>setAjusteB(s=>({...s,[it.key]:{cand,valor:it.valor>0&&Math.abs(cand.valor-it.valor)>0.005,data:false,dataVal:String(cand.data).slice(0,10)}}));
@@ -8062,12 +8083,21 @@ function CardNotificacoes({data,onUpdate}){
           <div style={{fontSize:12,fontWeight:700,color:C.textSub,marginBottom:6}}>Lançar como entrada na conta:</div>
           <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
             <Pil on={sel[it.key]?.cat==="EXTRAORDINARIA"} onClick={()=>escolher(it,{cat:"EXTRAORDINARIA"})}>Extra</Pil>
-            <Pil on={sel[it.key]?.cat==="DCP"} onClick={()=>escolher(it,{cat:"DCP"})}>Estorno do DCP</Pil></div>
-          {entradaLanca(it)&&<input value={descDe(it)} onChange={e=>setK(it.key,{desc:e.target.value})} placeholder={"Nome do lançamento (ex.: "+(sel[it.key]?.cat==="DCP"?"Estorno hambúrguer":"Venda da geladeira")+")"}
+            <Pil on={sel[it.key]?.cat==="DCP"} onClick={()=>escolher(it,{cat:"DCP"})}>Estorno do DCP</Pil>
+            {modosEsp.length>0&&<Pil on={!!(recEsp[it.key]&&recEsp[it.key].aberto)} onClick={()=>setRecEsp(s=>({...s,[it.key]:{...(s[it.key]||{}),aberto:!(s[it.key]&&s[it.key].aberto)}}))}>Receita esporádica</Pil>}</div>
+          {recEsp[it.key]&&recEsp[it.key].aberto&&<div style={{marginTop:8}}>
+            <div style={{fontSize:11,fontWeight:700,color:C.textSub,marginBottom:4}}>DE QUAL FONTE? (o valor do aviso já é o líquido)</div>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>
+              {modosEsp.map(x=><Pil key={x.modo.id} on={recEsp[it.key].modo===x.modo.id} onClick={()=>setRecEsp(s=>({...s,[it.key]:{...s[it.key],modo:x.modo.id}}))}>{x.fonteNome}{x.modo.nome&&x.modo.nome!==x.fonteNome?" · "+x.modo.nome:""}</Pil>)}</div>
+            <div style={{display:"flex",gap:8}}>
+              <button disabled={busy===it.key||!recEsp[it.key].modo||!contaDe(it)} onClick={()=>lancarReceitaEsp(it)} style={{flex:1,minHeight:42,borderRadius:12,border:0,background:C.accent,opacity:(!recEsp[it.key].modo||!contaDe(it))?0.4:1,color:"#fff",fontWeight:800,fontSize:14,fontFamily:"inherit"}}>{busy===it.key?"...":"Lançar como receita"}</button>
+              <button disabled={busy===it.key} onClick={()=>ignorar(it)} style={{minHeight:42,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontSize:13,fontFamily:"inherit"}}>Já vi</button></div>
+          </div>}
+          {!(recEsp[it.key]&&recEsp[it.key].aberto)&&<>{entradaLanca(it)&&<input value={descDe(it)} onChange={e=>setK(it.key,{desc:e.target.value})} placeholder={"Nome do lançamento (ex.: "+(sel[it.key]?.cat==="DCP"?"Estorno hambúrguer":"Venda da geladeira")+")"}
             style={{width:"100%",boxSizing:"border-box",marginTop:8,padding:"10px 12px",borderRadius:10,border:"1px solid "+C.border,fontSize:16,fontFamily:"inherit"}}/>}
           <div style={{display:"flex",gap:8,marginTop:8}}>
             <button disabled={busy===it.key||(!vincDe(it)&&!entradaLanca(it))} onClick={()=>vincDe(it)?vincularPlano(it,vincDe(it)):lancarConta(it)} style={{flex:1,minHeight:42,borderRadius:12,border:0,background:C.accent,opacity:(!vincDe(it)&&!entradaLanca(it))?0.4:1,color:"#fff",fontWeight:800,fontSize:14,fontFamily:"inherit"}}>{busy===it.key?"...":(vincDe(it)?"Executar no plano":"Lançar na conta")}</button>
-            <button disabled={busy===it.key} onClick={()=>ignorar(it)} style={{minHeight:42,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontSize:13,fontFamily:"inherit"}}>Já vi</button></div>
+            <button disabled={busy===it.key} onClick={()=>ignorar(it)} style={{minHeight:42,padding:"0 14px",borderRadius:12,border:"1px solid "+C.border,background:"#fff",fontWeight:700,fontSize:13,fontFamily:"inherit"}}>Já vi</button></div></>}
         </div>:
         it.tipo==="ESTORNO_CARTAO"?<div style={{background:"#fff",border:"1px solid "+C.border,borderRadius:14,padding:10}}>
           <div style={{fontSize:12,color:C.textSub,marginBottom:8,lineHeight:1.4}}>{it.parKey?"Estorno de compra. A compra original (mesmo valor e loja) ainda está na fila: dá para anular as duas.":"Estorno de compra. A compra original já foi lançada: o crédito vem na fatura; ajuste o lançamento dela se precisar."}</div>
@@ -15658,7 +15688,7 @@ function Tesouraria(){
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:9,color:C.textMuted,marginBottom:2}}>
-            HTML v3.20261230.1830 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
+            HTML v3.20261230.1900 · Script {(data&&data.scriptVersion)||"—"}{data&&data.tempos?" · script "+((data.tempos.ajusteMs+data.tempos.leituraMs)/1000).toFixed(1)+"s":""}
           </div>
           <div style={{display:"flex",gap:5,justifyContent:"flex-end"}}>
             <button onClick={alternarSom} title={somOn?"Som de feedback ligado — toque pra desligar":"Som de feedback desligado — toque pra ligar"}
@@ -15789,7 +15819,7 @@ function Tesouraria(){
       }
       root.innerHTML="";
       ReactDOM.createRoot(root).render(React.createElement(EB,null,React.createElement(App)));
-      // HTML v3.20261230.1830
+      // HTML v3.20261230.1900
     }catch(e){root.innerHTML="<div style='padding:20px;color:red;font-size:13px'>Erro: "+e.message+"</div>";}
   }
   boot();

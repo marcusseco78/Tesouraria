@@ -1,4 +1,4 @@
-// VERSAO: v3.20261230.1830
+// VERSAO: v3.20261230.1900
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -177,6 +177,7 @@ function dispatch(p) {
     case "ignorarNotificacao": return ignorarNotificacao(ss, p);
     case "vincularBoletoEmitido": return vincularBoletoEmitido(ss, p);
     case "criarPrevistoDeBoleto": return criarPrevistoDeBoleto(ss, p);
+    case "classificarNotificacaoReceita": return classificarNotificacaoReceita(ss, p);
     case "anularCompraEstornada": return anularCompraEstornada(ss, p);
     case "vincularNotificacao": return vincularNotificacao(ss, p);
     case "classificarNotificacaoConta": return classificarNotificacaoConta(ss, p);
@@ -444,7 +445,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261230.1830",
+    scriptVersion: "v3.20261230.1900",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -14658,6 +14659,39 @@ function vincularBoletoEmitido(ss, p) {
   loc.sh.getRange(loc.row, 12).setValue(row);
   SpreadsheetApp.flush();
   return getData(ss);
+}
+
+/**
+ * [NOVO 30/12, pedido do Marcus] Deposito (transferencia recebida) lancado como RECEITA de uma fonte esporadica
+ * (ex.: HSI esporadico): valor e data do aviso (ja e o liquido), marcador FONTE_RECEITA em obs. A transferencia
+ * vinculada do modo, se houver, o front pergunta e cria em seguida.
+ * p.key, p.conta, p.descricao, p.obs
+ */
+function classificarNotificacaoReceita(ss, p) {
+  var loc = _notifAchar(ss, String(p.key));
+  var r = loc.sh.getRange(loc.row, 1, 1, 12).getValues()[0];
+  if (String(r[10]) !== "PENDENTE") return { ...getData(ss), jaTratada: true };
+  var re = _parseNotificacao(String(r[2]), String(r[3]));
+  if (String(r[4]) !== "TRANSF_RECEBIDA") throw new Error("so transferencia recebida pode virar receita");
+  var valor = Number(r[5]) || re.valor;
+  if (!(valor > 0)) throw new Error("Essa notificacao chegou sem valor. Toque em Ja vi e lance a mao.");
+  var conta = String(p.conta || "").toUpperCase();
+  if (!conta) throw new Error("escolha a conta");
+  var dataIso = _notifDataIso(r[9]);
+  if (dataIso > _hojeISOBRT()) dataIso = _hojeISOBRT();
+  var desc = String(p.descricao || "RECEITA ESPORADICA").toUpperCase();
+  loc.sh.getRange(loc.row, 11).setValue("LANCANDO");
+  SpreadsheetApp.flush();
+  if (_MEMO) _MEMO.notif = undefined;
+  var res;
+  try {
+    res = lancar(ss, { data: dataIso, descricao: desc, valor: Math.abs(valor), tipo: "RECEITA", categoria: "RECEITA", forma: conta, status: "EXECUTADO", obs: String(p.obs || "") });
+  } catch (eC) {
+    loc.sh.getRange(loc.row, 11).setValue("PENDENTE");
+    throw eC;
+  }
+  loc.sh.getRange(loc.row, 11).setValue("LANCADA");
+  return res;
 }
 
 /**
