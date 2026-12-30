@@ -1,4 +1,4 @@
-// VERSAO: v3.20261228.1345
+// VERSAO: v3.20261230.1830
 /**
  * TESOURARIA v3 - Apps Script completo e limpo
  *
@@ -176,6 +176,7 @@ function dispatch(p) {
     case "classificarNotificacao": return classificarNotificacao(ss, p);
     case "ignorarNotificacao": return ignorarNotificacao(ss, p);
     case "vincularBoletoEmitido": return vincularBoletoEmitido(ss, p);
+    case "criarPrevistoDeBoleto": return criarPrevistoDeBoleto(ss, p);
     case "anularCompraEstornada": return anularCompraEstornada(ss, p);
     case "vincularNotificacao": return vincularNotificacao(ss, p);
     case "classificarNotificacaoConta": return classificarNotificacaoConta(ss, p);
@@ -443,7 +444,7 @@ function _getDataCore(ss) {
     contas:    _lerContas(ss),
     cartoes:   _lerCartoes(ss),
     ts:        new Date().toISOString(),
-    scriptVersion: "v3.20261228.1345",
+    scriptVersion: "v3.20261230.1830",
     sheets:    ss.getSheets().map(s=>s.getName())
   };
 }
@@ -14640,6 +14641,14 @@ function vincularBoletoEmitido(ss, p) {
   if (!row) throw new Error("Escolha a despesa fixa.");
   var rg = sh.getRange(row, 1, 1, 11).getValues()[0];
   if (String(rg[COL.STATUS - 1]).toUpperCase() !== "PROGRAMADO") throw new Error("Esse lancamento nao esta mais programado.");
+  // [30/12, pedido do Marcus] Data do vencimento do boleto (o aviso nao traz; o Marcus informa) -- usa o mesmo
+  // caminho de "editar data" (ciclo/reagendado). Antes de ler o obs, que a edicao pode reescrever.
+  var novaData = String(p.novaData || "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(novaData) && novaData !== _notifDataIso(rg[COL.DATA - 1])) {
+    _PULAR_RECARGA = true;
+    try { editar(ss, { row: row, campo: "DATA", valor: novaData }); } finally { _PULAR_RECARGA = false; }
+    rg = sh.getRange(row, 1, 1, 11).getValues()[0];
+  }
   var obs = _prepararObsParaJson(rg[COL.OBS - 1]);
   var valorN = Number(r[5]) || re.valor || 0;
   obs.boletoEmitido = { em: _notifDataIso(r[9]), valor: valorN || null, de: String(r[6]) || re.estab || "" };
@@ -14649,6 +14658,40 @@ function vincularBoletoEmitido(ss, p) {
   loc.sh.getRange(loc.row, 12).setValue(row);
   SpreadsheetApp.flush();
   return getData(ss);
+}
+
+/**
+ * [NOVO 30/12, pedido do Marcus] Aviso de boleto EMITIDO sem despesa no plano: cria o lancamento PROGRAMADO
+ * (nome e valor do aviso; vencimento informado pelo Marcus). O pagamento concilia/vincula depois.
+ * p.key, p.data (vencimento ISO), p.conta, p.categoria ("DESPESA FIXA" | "EXTRAORDINARIA"), p.descricao (opcional)
+ */
+function criarPrevistoDeBoleto(ss, p) {
+  var loc = _notifAchar(ss, String(p.key));
+  var r = loc.sh.getRange(loc.row, 1, 1, 12).getValues()[0];
+  if (String(r[10]) !== "PENDENTE") return { ...getData(ss), jaTratada: true };
+  var re = _parseNotificacao(String(r[2]), String(r[3]));
+  var valor = Number(r[5]) || re.valor || 0;
+  if (!(valor > 0)) throw new Error("Esse aviso chegou sem valor.");
+  var conta = String(p.conta || "").toUpperCase();
+  if (!conta) throw new Error("Escolha a conta.");
+  var dataIso = String(p.data || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataIso)) throw new Error("Informe o vencimento do boleto.");
+  var cat = String(p.categoria || "EXTRAORDINARIA").toUpperCase();
+  if (["DESPESA FIXA", "EXTRAORDINARIA"].indexOf(cat) < 0) cat = "EXTRAORDINARIA";
+  var desc = String(p.descricao || String(r[6]) || re.estab || "BOLETO").toUpperCase();
+  loc.sh.getRange(loc.row, 11).setValue("LANCANDO");
+  SpreadsheetApp.flush();
+  if (_MEMO) _MEMO.notif = undefined;
+  var res;
+  try {
+    var obsB = JSON.stringify({ boletoEmitido: { em: _notifDataIso(r[9]), valor: valor, de: String(r[6]) || re.estab || "" } });
+    res = lancar(ss, { data: dataIso, descricao: desc, valor: -Math.abs(valor), tipo: cat, categoria: cat, forma: conta, status: "PROGRAMADO", obs: obsB });
+  } catch (eC) {
+    loc.sh.getRange(loc.row, 11).setValue("PENDENTE");
+    throw eC;
+  }
+  loc.sh.getRange(loc.row, 11).setValue("VINCULADA");
+  return res;
 }
 
 /** [NOVO 24/12] Estorno de compra: a compra original ainda esta na fila -> as duas somem (compra anulada). */
